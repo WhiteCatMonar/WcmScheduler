@@ -22,6 +22,8 @@ namespace MainApplication.ViewModels.DependencyEditorModel
     {
         private readonly DispatcherTimer _statusTimer;
 
+        internal void StopStatusTimer() => _statusTimer.Stop();
+
         /* ---------------------------------------------------------
          * 基本プロパティ(UIの表示状態)
          * --------------------------------------------------------- */
@@ -448,6 +450,7 @@ namespace MainApplication.ViewModels.DependencyEditorModel
             {
                 foreach (TaskNodeViewModel node in e.OldItems)
                 {
+                    NodePorts.Remove(node);
                     UnregisterNodeForStatusRefresh(node);
                 }
             }
@@ -456,6 +459,7 @@ namespace MainApplication.ViewModels.DependencyEditorModel
             {
                 foreach (TaskNodeViewModel node in e.NewItems)
                 {
+                    NodePorts[node] = [.. node.AllPorts];
                     RegisterNodeForStatusRefresh(node);
                 }
             }
@@ -470,6 +474,26 @@ namespace MainApplication.ViewModels.DependencyEditorModel
         /// <param name="e">変更内容。</param>
         private void OnConnectionsCollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
         {
+            if (e.OldItems != null)
+            {
+                foreach (ConnectionViewModel line in e.OldItems)
+                {
+                    line.FromPort.ConnectedConnections.Remove(line);
+                    line.ToPort.ConnectedConnections.Remove(line);
+                    if (Connections.SelectedConnection == line)
+                        Connections.UnselectConnection();
+                }
+            }
+            if (e.NewItems != null)
+            {
+                foreach (ConnectionViewModel line in e.NewItems)
+                {
+                    if (!line.FromPort.ConnectedConnections.Contains(line))
+                        line.FromPort.ConnectedConnections.Add(line);
+                    if (!line.ToPort.ConnectedConnections.Contains(line))
+                        line.ToPort.ConnectedConnections.Add(line);
+                }
+            }
             RefreshTaskStatuses();
         }
 
@@ -718,9 +742,27 @@ namespace MainApplication.ViewModels.DependencyEditorModel
                 return; /* 辞書に登録されていない */
             }
 
-            if (fromNode == toNode)
+            if (fromPort.Type != PortViewModel.PortType.Output ||
+                Connections.Connections.Any(line => line.FromPort == fromPort && line.ToPort == toPort))
             {
-                return; /* 同一ノード内禁止 */
+                return;
+            }
+
+            // 接続先から接続元に戻れる場合は循環になる。
+            var pending = new Stack<TaskNodeViewModel>();
+            var seen = new HashSet<TaskNodeViewModel>();
+            pending.Push(toNode);
+            while (pending.TryPop(out var current))
+            {
+                if (current == fromNode)
+                    return;
+                if (!seen.Add(current))
+                    continue;
+                foreach (var line in current.OutputPorts.SelectMany(port => port.ConnectedConnections))
+                {
+                    if (FindNodeByPort(line.ToPort) is { } next)
+                        pending.Push(next);
+                }
             }
 
             /* リクエストOK: 接続線作成 */
@@ -855,28 +897,7 @@ namespace MainApplication.ViewModels.DependencyEditorModel
             Nodes.Nodes.Clear();
             Connections.Connections.Clear();
             NodePorts.Clear();
-            DependencyEditorViewModel loadedData = DependencyEditorMapper.ToViewModel(data, this);
-
-
-            foreach (var loadedNodes in loadedData.Nodes.Nodes)
-            {
-                Nodes.Nodes.Add(loadedNodes);
-            }
-
-            if (TeamMembers != null)
-            {
-                SetTeamMembers(TeamMembers);
-            }
-
-            foreach (var loadedNodePort in loadedData.NodePorts)
-            {
-                NodePorts.Add(loadedNodePort.Key, loadedNodePort.Value);
-            }
-
-            foreach (var loadedConnections in loadedData.Connections.Connections)
-            {
-                Connections.Connections.Add(loadedConnections);
-            }
+            DependencyEditorMapper.LoadInto(data, this);
 
             RefreshNodeAndConnectionPositions();
             RefreshTaskStatuses();

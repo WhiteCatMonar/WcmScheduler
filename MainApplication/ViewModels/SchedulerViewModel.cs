@@ -24,12 +24,12 @@ namespace MainApplication.ViewModels
          * チーム内プロジェクト管理
          * --------------------------------------------------------- */
 
-        public TeamProjectsViewModel TeamProjects { get; }
+        public TeamProjectsViewModel TeamProjects { get; private set; }
 
         /// <summary>
         /// チーム設定。
         /// </summary>
-        public TeamSettingsViewModel TeamSettings { get; }
+        public TeamSettingsViewModel TeamSettings { get; private set; }
 
         /// <summary>
         /// 共通ステータスバー。
@@ -280,29 +280,26 @@ namespace MainApplication.ViewModels
                     return false;
                 }
 
-                RootSaveDataModel? root;
-                if (restoreEditFile && File.Exists(editPath))
-                {
-                    root = LoadRootDataModel(editPath);
-                    if (root == null)
-                    {
-                        File.Copy(formalPath, editPath, true);
-                        root = formalRoot;
-                    }
-                }
-                else
-                {
-                    File.Copy(formalPath, editPath, true);
-                    root = formalRoot;
-                }
+                var restoring = restoreEditFile && File.Exists(editPath);
+                var json = _fileService.LoadText(restoring ? editPath : formalPath);
+                var root = _jsonSerializer.Deserialize<RootSaveDataModel>(json);
+                if (root == null)
+                    return false;
 
-                ApplyRootDataModel(root);
+                ApplyRootDataModel(root, () =>
+                {
+                    if (!restoring)
+                        WriteSnapshot(editPath, json);
+                });
 
                 _currentFilePath = formalPath;
                 _currentEditFilePath = editPath;
                 _savedSnapshotJson = _jsonSerializer.Serialize(formalRoot);
                 _lastAutoSavedSnapshotJson = CreateCurrentSnapshot();
-                SaveCurrentSnapshotToEditFile(_lastAutoSavedSnapshotJson);
+                if (!restoring)
+                    _savedSnapshotJson = _lastAutoSavedSnapshotJson;
+                _editContents = json;
+                _deferredContents = null;
                 OnPropertyChangedA(nameof(CurrentFilePath));
                 OnPropertyChangedA(nameof(CurrentEditFilePath));
                 RefreshDirtyState();
@@ -318,10 +315,35 @@ namespace MainApplication.ViewModels
         /// <summary>
         /// RootSaveDataModelを各ViewModelに適用する。
         /// </summary>
-        private void ApplyRootDataModel(RootSaveDataModel root)
+        private void ApplyRootDataModel(RootSaveDataModel root, Action beforeSwap)
         {
-            TeamProjects.LoadFromDataModels(root.Projects);
-            TeamSettings.LoadFromDataModels(root.Members, root.Projects, root.SpecialHolidays);
+            var members = new ObservableCollection<TeamMemberViewModel>();
+            var holidays = new ObservableCollection<DateOnly>();
+            var projects = new TeamProjectsViewModel(members, holidays, StatusBar);
+            var settings = new TeamSettingsViewModel(projects, members, holidays);
+            projects.SetMemberAvailabilityProvider(settings);
+            try
+            {
+                settings.LoadFromDataModels(root.Members, root.Projects, root.SpecialHolidays);
+                projects.LoadFromDataModels(root.Projects);
+                beforeSwap();
+            }
+            catch
+            {
+                foreach (var project in projects.Projects)
+                    project.DependencyEditor.StopStatusTimer();
+                throw;
+            }
+
+            foreach (var project in TeamProjects.Projects)
+                project.DependencyEditor.StopStatusTimer();
+            TeamProjects = projects;
+            TeamSettings = settings;
+            Tabs[0] = new TabInfo("チーム内プロジェクト", projects);
+            Tabs[1] = new TabInfo("チーム設定", settings);
+            SelectedTab = Tabs[0];
+            OnPropertyChangedA(nameof(TeamProjects));
+            OnPropertyChangedA(nameof(TeamSettings));
         }
 
 
@@ -341,7 +363,7 @@ namespace MainApplication.ViewModels
                 return false;
             }
 
-            return SaveToFile(_currentFilePath);
+            return SaveAs(_currentFilePath);
         }
 
         /// <summary>
@@ -354,18 +376,10 @@ namespace MainApplication.ViewModels
                 return false;
             }
 
-            var formalPath = GetFormalFilePath(path);
-            _currentFilePath = formalPath;
-            _currentEditFilePath = GetEditFilePath(formalPath);
-            OnPropertyChangedA(nameof(CurrentFilePath));
-            OnPropertyChangedA(nameof(CurrentEditFilePath));
-
-            if (!SaveToFile(formalPath))
-            {
-                return false;
-            }
-
-            return true;
+            if (SaveToFile(path))
+                return true;
+            StatusBar.FailOperation("保存できませんでした。外部更新や保存先を確認してください。");
+            return false;
         }
 
         /// <summary>
@@ -376,17 +390,26 @@ namespace MainApplication.ViewModels
             try
             {
                 var formalPath = GetFormalFilePath(path);
-                var editPath = _currentEditFilePath ?? GetEditFilePath(formalPath);
-                var json = CreateCurrentSnapshot();
-                SaveCurrentSnapshotToEditFile(json);
-                CreateBackupFiles(formalPath);
-                if (File.Exists(formalPath))
+                var editPath = GetEditFilePath(formalPath);
+                if (string.Equals(editPath, _currentEditFilePath, StringComparison.OrdinalIgnoreCase))
                 {
-                    File.Delete(formalPath);
+                    if (!CheckExternalChanges())
+                        return false;
+                }
+                else if (File.Exists(editPath))
+                {
+                    StatusBar.FailOperation("保存先に編集作業ファイルがあります。別の名前を指定してください。");
+                    return false;
                 }
 
-                File.Move(editPath, formalPath);
-                File.Copy(formalPath, editPath, true);
+                var json = CreateCurrentSnapshot();
+                WriteSnapshot(editPath, json);
+                if (editPath == _currentEditFilePath)
+                    _editContents = json;
+                CreateBackupFiles(formalPath);
+                WriteSnapshot(formalPath, json);
+                _editContents = json;
+                _deferredContents = null;
                 _currentFilePath = formalPath;
                 _currentEditFilePath = editPath;
                 _savedSnapshotJson = json;
@@ -426,13 +449,18 @@ namespace MainApplication.ViewModels
                 return;
             }
 
-            if (currentSnapshot == _lastAutoSavedSnapshotJson)
-            {
+            if (!CheckExternalChanges(automatic: true) || currentSnapshot == _lastAutoSavedSnapshotJson)
                 return;
-            }
 
-            SaveCurrentSnapshotToEditFile(currentSnapshot);
-            _lastAutoSavedSnapshotJson = currentSnapshot;
+            try
+            {
+                WriteSnapshot(_currentEditFilePath, currentSnapshot);
+                _editContents = _lastAutoSavedSnapshotJson = currentSnapshot;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                StatusBar.FailOperation("自動保存に失敗しました。保存先を確認してください。");
+            }
         }
 
         /// <summary>
@@ -504,20 +532,83 @@ namespace MainApplication.ViewModels
         /// 現在のスナップショットを編集作業ファイルへ保存する。
         /// </summary>
         /// <param name="json">保存データJSON。</param>
-        private void SaveCurrentSnapshotToEditFile(string json)
+        private static void WriteSnapshot(string path, string json)
         {
-            if (string.IsNullOrEmpty(_currentEditFilePath))
-            {
-                return;
-            }
-
-            var directory = Path.GetDirectoryName(_currentEditFilePath);
+            var directory = Path.GetDirectoryName(path);
             if (!string.IsNullOrEmpty(directory))
-            {
                 Directory.CreateDirectory(directory);
-            }
 
-            _fileService.SaveText(_currentEditFilePath, json);
+            var temp = path + "." + Guid.NewGuid() + ".tmp";
+            try
+            {
+                File.WriteAllText(temp, json, System.Text.Encoding.UTF8);
+                File.Move(temp, path, true);
+            }
+            finally
+            {
+                File.Delete(temp);
+            }
+        }
+
+        private string? _editContents;
+        private string? _deferredContents;
+        private bool _checking;
+        public event Func<bool, bool?>? ConfirmExternalReload;
+
+        // 確認ダイアログ中のタイマー再入と、保留中の自動上書きを防ぐ。
+        public bool CheckExternalChanges(bool automatic = false)
+        {
+            if (_checking)
+                return false;
+            if (_currentEditFilePath == null)
+                return true;
+
+            _checking = true;
+            try
+            {
+                if (!File.Exists(_currentEditFilePath))
+                    return true;
+                var disk = _fileService.LoadText(_currentEditFilePath);
+                if (disk == _editContents)
+                {
+                    _deferredContents = null;
+                    return true;
+                }
+                if (automatic && disk == _deferredContents)
+                    return false;
+
+                _deferredContents = disk;
+                RefreshDirtyState();
+                var reload = ConfirmExternalReload?.Invoke(IsDirty);
+                if (reload == null || disk != _fileService.LoadText(_currentEditFilePath))
+                    return false;
+                if (reload.Value)
+                {
+                    var root = _jsonSerializer.Deserialize<RootSaveDataModel>(disk)
+                        ?? throw new InvalidDataException();
+                    ApplyRootDataModel(root, () => { });
+                    _lastAutoSavedSnapshotJson = CreateCurrentSnapshot();
+                    RefreshDirtyState();
+                }
+                else
+                {
+                    disk = CreateCurrentSnapshot();
+                    WriteSnapshot(_currentEditFilePath, disk);
+                    _lastAutoSavedSnapshotJson = disk;
+                }
+                _editContents = disk;
+                _deferredContents = null;
+                return !automatic;
+            }
+            catch (Exception)
+            {
+                StatusBar.FailOperation("外部更新を読み込めません。編集作業ファイルを確認してください。");
+                return false;
+            }
+            finally
+            {
+                _checking = false;
+            }
         }
 
         /// <summary>
@@ -530,7 +621,7 @@ namespace MainApplication.ViewModels
                 return;
             }
 
-            if (File.Exists(_currentEditFilePath))
+            if (File.Exists(_currentEditFilePath) && _fileService.LoadText(_currentEditFilePath) == _editContents)
             {
                 File.Delete(_currentEditFilePath);
             }
@@ -617,7 +708,7 @@ namespace MainApplication.ViewModels
                 File.Delete(latestBackupPath);
             }
 
-            File.Move(formalPath, latestBackupPath);
+            File.Copy(formalPath, latestBackupPath);
         }
 
         /// <summary>

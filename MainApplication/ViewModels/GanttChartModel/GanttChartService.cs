@@ -32,7 +32,9 @@ namespace MainApplication.ViewModels.GanttChartModel
         )
         {
             var holidays = specialHolidays.ToHashSet();
-            var schedules = CalculateSchedules(dependencyEditor, holidays);
+            var schedules = CalculateSchedules(dependencyEditor, (member, date) =>
+                memberAvailabilityProvider?.GetEffectiveWorkTimeMinutes(projectId, member, date)
+                ?? member.GetDefaultWorkTimeMinutes(date, holidays));
             var dependencyOrder = CreateDependencyOrderMap(dependencyEditor);
             var result = new List<GanttTaskItemViewModel>();
             var index = 0;
@@ -185,7 +187,7 @@ namespace MainApplication.ViewModels.GanttChartModel
         /// <returns>算定済み予定一覧</returns>
         private static List<GanttTaskSchedule> CalculateSchedules(
             DependencyEditorViewModel dependencyEditor,
-            IReadOnlySet<DateOnly> specialHolidays
+            Func<TeamMemberViewModel, DateOnly, int> workMinutes
         )
         {
             var schedules = new Dictionary<TaskNodeViewModel, GanttTaskSchedule>();
@@ -193,7 +195,7 @@ namespace MainApplication.ViewModels.GanttChartModel
 
             foreach (var node in nodes)
             {
-                CalculateSchedule(node, dependencyEditor, schedules, [], specialHolidays);
+                CalculateSchedule(node, dependencyEditor, schedules, [], workMinutes);
             }
 
             foreach (var node in nodes.Where(node => !schedules.ContainsKey(node)))
@@ -222,7 +224,7 @@ namespace MainApplication.ViewModels.GanttChartModel
             DependencyEditorViewModel dependencyEditor,
             Dictionary<TaskNodeViewModel, GanttTaskSchedule> schedules,
             HashSet<TaskNodeViewModel> visiting,
-            IReadOnlySet<DateOnly> specialHolidays
+            Func<TeamMemberViewModel, DateOnly, int> workMinutes
         )
         {
             if (schedules.TryGetValue(node, out var existing))
@@ -257,31 +259,34 @@ namespace MainApplication.ViewModels.GanttChartModel
                 return null;
             }
 
-            if (start != null)
+            GanttTaskSchedule Fail(string reason)
             {
-                end = AddWorkMinutes(start.Value, estimateMinutes, ResolveAssignee(dependencyEditor, detail.AssigneeMemberId), specialHolidays);
-                return AddSchedule(node, schedules, visiting, start.Value, end.Value, isEndOnly);
+                visiting.Remove(node);
+                return schedules[node] = GanttTaskSchedule.CreateError(node, start ?? end ?? DateTime.Today, reason);
             }
 
-            if (end != null)
+            if (start == null && end == null)
             {
-                start = SubtractWorkMinutes(end.Value, estimateMinutes, ResolveAssignee(dependencyEditor, detail.AssigneeMemberId), specialHolidays);
-                return AddSchedule(node, schedules, visiting, start.Value, end.Value, isEndOnly);
+                foreach (var predecessor in GetPredecessors(node, dependencyEditor))
+                {
+                    var prior = CalculateSchedule(predecessor, dependencyEditor, schedules, visiting, workMinutes);
+                    if (prior is not { HasSchedule: true })
+                        return Fail("前段タスクの予定を算定できません");
+                    if (start == null || prior.EndDateTime > start)
+                        start = prior.EndDateTime;
+                }
+                start ??= DateTime.Today;
+                if (node.Status == TaskNodeViewModel.TaskStatus.Ready && start < DateTime.Now)
+                    start = DateTime.Now;
             }
 
-            var predecessorEnd = GetPredecessors(node, dependencyEditor)
-                .Select(predecessor => CalculateSchedule(predecessor, dependencyEditor, schedules, visiting, specialHolidays)?.EndDateTime)
-                .Where(value => value != null)
-                .DefaultIfEmpty(DateTime.Today)
-                .Max();
-
-            start = predecessorEnd ?? DateTime.Today;
-            if (node.Status == TaskNodeViewModel.TaskStatus.Ready && start < DateTime.Now)
-            {
-                start = DateTime.Now;
-            }
-
-            end = AddWorkMinutes(start.Value, estimateMinutes, ResolveAssignee(dependencyEditor, detail.AssigneeMemberId), specialHolidays);
+            var member = ResolveAssignee(dependencyEditor, detail.AssigneeMemberId);
+            var calculated = ShiftWorkTime(start ?? end!.Value, estimateMinutes, isEndOnly,
+                date => member == null ? 480 : workMinutes(member, date), detail.NormalizedSuspensionPeriods);
+            if (calculated == null)
+                return Fail("計算範囲内に必要な稼働時間がありません");
+            start ??= calculated.Value;
+            end ??= calculated.Value;
             return AddSchedule(node, schedules, visiting, start.Value, end.Value, isEndOnly);
         }
 
@@ -409,138 +414,47 @@ namespace MainApplication.ViewModels.GanttChartModel
             orderedNodes.Add(node);
         }
 
-        /// <summary>
-        /// 作業可能時間を考慮して作業分を加算する
-        /// </summary>
-        /// <param name="start">開始日時</param>
-        /// <param name="minutes">作業分</param>
-        /// <param name="assignee">担当者</param>
-        /// <param name="specialHolidays">特別休日一覧</param>
-        /// <returns>終了日時</returns>
-        private static DateTime AddWorkMinutes(
-            DateTime start,
-            int minutes,
-            TeamMemberViewModel? assignee,
-            IReadOnlySet<DateOnly> specialHolidays
-        )
+        // 日ごとの稼働区間から中断を除き、順算と逆算で同じ区間を使用する。
+        private static DateTime? ShiftWorkTime(DateTime anchor, int minutes, bool backwards,
+            Func<DateOnly, int> workMinutes, IReadOnlyList<SuspensionPeriodRange> pauses)
         {
-            if (!HasAnyWorkingDay(assignee, specialHolidays))
+            var remaining = TimeSpan.FromMinutes(minutes);
+            var day = anchor.Date;
+            // 全日休業や参加期間終了後も探索を有限にする。
+            for (var count = 0; count < 36525 && day < DateTime.MaxValue.Date; count++)
             {
-                return start.AddMinutes(minutes);
-            }
+                var left = backwards ? day : Max(day, anchor);
+                var right = day.AddMinutes(Math.Clamp(workMinutes(DateOnly.FromDateTime(day)), 0, 1440));
+                if (backwards)
+                    right = Min(right, anchor);
 
-            var cursor = start;
-            var remaining = minutes;
-            while (remaining > 0)
-            {
-                var dailyMinutes = GetDailyWorkMinutes(cursor, assignee, specialHolidays);
-                if (dailyMinutes <= 0)
+                for (int i = 0; left < right && i < pauses.Count; i++)
                 {
-                    cursor = cursor.Date.AddDays(1);
-                    continue;
+                    var pause = pauses[backwards ? pauses.Count - 1 - i : i];
+                    if (pause.EndDateTime <= left || pause.StartDateTime >= right)
+                        continue;
+                    var available = backwards ? right - Min(right, pause.EndDateTime)
+                                              : Max(left, pause.StartDateTime) - left;
+                    if (remaining <= available)
+                        return backwards ? right - remaining : left + remaining;
+                    remaining -= available;
+                    if (backwards)
+                        right = pause.StartDateTime;
+                    else
+                        left = pause.EndDateTime;
                 }
 
-                var todayEnd = cursor.Date.AddMinutes(dailyMinutes);
-                if (cursor >= todayEnd)
+                if (left < right)
                 {
-                    cursor = cursor.Date.AddDays(1);
-                    continue;
+                    if (remaining <= right - left)
+                        return backwards ? right - remaining : left + remaining;
+                    remaining -= right - left;
                 }
-
-                var available = (int)Math.Ceiling((todayEnd - cursor).TotalMinutes);
-                var used = Math.Min(remaining, available);
-                cursor = cursor.AddMinutes(used);
-                remaining -= used;
+                if (backwards && day == DateTime.MinValue)
+                    break;
+                day = day.AddDays(backwards ? -1 : 1);
             }
-
-            return cursor;
-        }
-
-        /// <summary>
-        /// 作業可能時間を考慮して作業分を減算する
-        /// </summary>
-        /// <param name="end">終了日時</param>
-        /// <param name="minutes">作業分</param>
-        /// <param name="assignee">担当者</param>
-        /// <param name="specialHolidays">特別休日一覧</param>
-        /// <returns>開始日時</returns>
-        private static DateTime SubtractWorkMinutes(
-            DateTime end,
-            int minutes,
-            TeamMemberViewModel? assignee,
-            IReadOnlySet<DateOnly> specialHolidays
-        )
-        {
-            if (!HasAnyWorkingDay(assignee, specialHolidays))
-            {
-                return end.AddMinutes(-minutes);
-            }
-
-            var cursor = end;
-            var remaining = minutes;
-            while (remaining > 0)
-            {
-                var dailyMinutes = GetDailyWorkMinutes(cursor, assignee, specialHolidays);
-                if (dailyMinutes <= 0)
-                {
-                    cursor = cursor.Date.AddTicks(-1);
-                    continue;
-                }
-
-                var todayStart = cursor.Date;
-                var todayEnd = cursor.Date.AddMinutes(dailyMinutes);
-                if (cursor > todayEnd)
-                {
-                    cursor = todayEnd;
-                }
-
-                if (cursor <= todayStart)
-                {
-                    cursor = cursor.Date.AddTicks(-1);
-                    continue;
-                }
-
-                var available = (int)Math.Ceiling((cursor - todayStart).TotalMinutes);
-                var used = Math.Min(remaining, available);
-                cursor = cursor.AddMinutes(-used);
-                remaining -= used;
-            }
-
-            return cursor;
-        }
-
-        /// <summary>
-        /// 指定日の作業可能時間を取得する
-        /// </summary>
-        /// <param name="dateTime">対象日時</param>
-        /// <param name="assignee">担当者</param>
-        /// <param name="specialHolidays">特別休日一覧</param>
-        /// <returns>作業可能時間。単位は分</returns>
-        private static int GetDailyWorkMinutes(
-            DateTime dateTime,
-            TeamMemberViewModel? assignee,
-            IReadOnlySet<DateOnly> specialHolidays
-        )
-        {
-            return assignee?.GetDefaultWorkTimeMinutes(DateOnly.FromDateTime(dateTime.Date), specialHolidays) ?? 480;
-        }
-
-        /// <summary>
-        /// 担当者に作業可能日が存在するかどうかを判定する
-        /// </summary>
-        /// <param name="assignee">担当者</param>
-        /// <param name="specialHolidays">特別休日一覧</param>
-        /// <returns>作業可能日が存在する場合はtrue</returns>
-        private static bool HasAnyWorkingDay(TeamMemberViewModel? assignee, IReadOnlySet<DateOnly> specialHolidays)
-        {
-            if (assignee == null)
-            {
-                return true;
-            }
-
-            return Enum.GetValues<DayOfWeek>()
-                       .Any(dayOfWeek => assignee.GetDefaultWorkTimeMinutes(dayOfWeek) > 0) ||
-                   specialHolidays.Any(date => assignee.GetDefaultWorkTimeMinutes(date, specialHolidays) > 0);
+            return null;
         }
 
         /// <summary>

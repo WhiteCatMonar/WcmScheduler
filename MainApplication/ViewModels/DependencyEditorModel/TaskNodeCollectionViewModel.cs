@@ -157,7 +157,6 @@ namespace MainApplication.ViewModels.DependencyEditorModel
             node.InputPorts.Add(input);
             node.OutputPorts.Add(output);
 
-            _editor.NodePorts[node] = [input, output];
 
             return node;
         }
@@ -172,8 +171,7 @@ namespace MainApplication.ViewModels.DependencyEditorModel
         {
             if (SelectedNode != null)
             {
-                _editor.NodePorts.Remove(SelectedNode);
-                var action = new DeleteNodeAction(Nodes, SelectedNode);
+                var action = new DeleteNodeAction(Nodes, SelectedNode, _editor.Connections.Connections);
                 _undoRedo.Execute(action);
                 SelectedNode = null;
             }

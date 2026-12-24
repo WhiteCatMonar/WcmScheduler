@@ -34,6 +34,18 @@ namespace MainApplication
 
             SchedulerVM = new SchedulerViewModel();
             DataContext = SchedulerVM;
+            SchedulerVM.ConfirmExternalReload += dirty => MessageBox.Show(this,
+                "編集作業ファイルが外部で変更されました。外部の内容を読み込みますか？\n" +
+                (dirty ? "「はい」で画面の未保存変更と履歴を破棄します。\n" : "") +
+                "「いいえ」で画面の内容を採用し、外部の変更を上書きします。\n" +
+                "「キャンセル」で自動保存を保留します。",
+                "外部更新の確認", MessageBoxButton.YesNoCancel, MessageBoxImage.Warning,
+                MessageBoxResult.Cancel) switch
+            {
+                MessageBoxResult.Yes => true,
+                MessageBoxResult.No => false,
+                _ => null
+            };
 
             Loaded += MainWindow_Loaded;
             Closing += MainWindow_Closing;
@@ -72,6 +84,18 @@ namespace MainApplication
 
             if (dialog.ShowDialog() == true)
             {
+                if (!SchedulerVM.CheckExternalChanges())
+                    return;
+                SchedulerVM.RefreshDirtyState();
+                if (SchedulerVM.IsDirty)
+                {
+                    var choice = MessageBox.Show(this, "現在の変更を保存してから開きますか？\n「いいえ」で未保存の変更を破棄します。",
+                        "未保存データの確認", MessageBoxButton.YesNoCancel, MessageBoxImage.Warning, MessageBoxResult.Cancel);
+                    if (choice == MessageBoxResult.Cancel ||
+                        (choice == MessageBoxResult.Yes && !(string.IsNullOrEmpty(SchedulerVM.CurrentFilePath)
+                            ? ShowSaveAsDialog() : SchedulerVM.Save())))
+                        return;
+                }
                 var restoreEditFile = false;
                 if (SchedulerVM.HasEditFile(dialog.FileName))
                 {
@@ -145,6 +169,11 @@ namespace MainApplication
         /// <param name="e">終了イベント情報。</param>
         private void MainWindow_Closing(object? sender, CancelEventArgs e)
         {
+            if (!SchedulerVM.CheckExternalChanges())
+            {
+                e.Cancel = true;
+                return;
+            }
             SchedulerVM.RefreshDirtyState();
             if (!SchedulerVM.IsDirty)
             {

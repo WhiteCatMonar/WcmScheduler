@@ -114,6 +114,8 @@ namespace MainApplication.ViewModels
         /// <param name="projects">プロジェクト保存データ一覧</param>
         public void LoadFromDataModels(IEnumerable<ProjectDataModel> projects)
         {
+            foreach (var old in Projects)
+                old.DependencyEditor.StopStatusTimer();
             Projects.Clear();
             Tabs.Clear();
 
@@ -123,8 +125,8 @@ namespace MainApplication.ViewModels
                 {
                     ProjectId = projectData.ProjectId == Guid.Empty ? Guid.NewGuid() : projectData.ProjectId
                 };
-                project.DependencyEditor.LoadFromTaskEditorDataModel(projectData.TaskEditor ?? new TaskEditorDataModel());
                 Projects.Add(project);
+                project.DependencyEditor.LoadFromTaskEditorDataModel(projectData.TaskEditor ?? new TaskEditorDataModel());
                 Tabs.Add(CreateProjectTab(project));
             }
 
@@ -176,6 +178,7 @@ namespace MainApplication.ViewModels
             var tab = Tabs.FirstOrDefault(item => ReferenceEquals(item.Content, project));
             var index = tab == null ? Projects.IndexOf(project) : Tabs.IndexOf(tab);
 
+            project.DependencyEditor.StopStatusTimer();
             Projects.Remove(project);
             if (tab != null)
             {
