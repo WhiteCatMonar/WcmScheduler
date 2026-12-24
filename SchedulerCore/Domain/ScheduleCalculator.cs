@@ -41,9 +41,25 @@ public static class ScheduleCalculator
         }
 
         var calculated = ShiftWorkTime(start ?? end!.Value, task.EstimateMinutes, start == null,
-            task.WorkMinutes, task.Pauses);
+            task.WorkMinutes, NormalizePauses(task.Pauses));
         if (calculated == null) return Fail("計算範囲内に必要な稼働時間がありません");
         return new(start ?? calculated.Value, end ?? calculated.Value);
+    }
+
+    public static IReadOnlyList<SuspensionPeriodRange> NormalizePauses(IEnumerable<SuspensionPeriodRange> pauses)
+    {
+        var result = new List<SuspensionPeriodRange>();
+        foreach (var pause in pauses.OrderBy(p => p.StartDateTime))
+        {
+            if (pause.EndDateTime < pause.StartDateTime)
+                throw new ArgumentException("Suspension ends before it starts", nameof(pauses));
+            if (pause.EndDateTime == pause.StartDateTime) continue;
+            if (result.Count == 0 || result[^1].EndDateTime < pause.StartDateTime)
+                result.Add(pause);
+            else if (result[^1].EndDateTime < pause.EndDateTime)
+                result[^1] = new(result[^1].StartDateTime, pause.EndDateTime);
+        }
+        return result;
     }
 
     // 日ごとの稼働区間から中断を除き、順算と逆算で同じ区間を使用する。

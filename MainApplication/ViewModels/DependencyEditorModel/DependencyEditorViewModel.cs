@@ -328,35 +328,10 @@ namespace MainApplication.ViewModels.DependencyEditorModel
         {
             var now = DateTime.Now;
 
-            return (TaskNodeViewModel.TaskStatus)SchedulerCore.Domain.TaskStateRules.Evaluate(node.Detail.StartDateTime, node.Detail.EndDateTime, now,
-                () => IsInSuspensionPeriod(node, now) || GetUpstreamNodes(node).Any(upstream => !IsDone(upstream, now)));
-        }
-
-        /// <summary>
-        /// 指定タスクが完了済みかどうかを判定する。
-        /// </summary>
-        /// <param name="node">判定対象のノード。</param>
-        /// <param name="now">現在日時。</param>
-        /// <returns>完了済みならtrue。</returns>
-        private static bool IsDone(TaskNodeViewModel node, DateTime now)
-        {
-            return node.Detail.EndDateTime != null && node.Detail.EndDateTime <= now;
-        }
-
-        /// <summary>
-        /// 指定タスクが現在中断期間中かどうかを判定する。
-        /// </summary>
-        /// <param name="node">判定対象のノード。</param>
-        /// <param name="now">現在日時。</param>
-        /// <returns>中断期間中ならtrue。</returns>
-        private static bool IsInSuspensionPeriod(TaskNodeViewModel node, DateTime now)
-        {
-            return node.Detail.SuspensionPeriods.Any(period =>
-                period.StartDateTime != null &&
-                period.EndDateTime != null &&
-                period.StartDateTime <= now &&
-                now <= period.EndDateTime
-            );
+            return (TaskNodeViewModel.TaskStatus)SchedulerCore.Domain.TaskStateRules.Evaluate(
+                node.Detail.StartDateTime, node.Detail.EndDateTime, now,
+                node.Detail.SuspensionPeriods.Select(p => (p.StartDateTime, p.EndDateTime)),
+                GetUpstreamNodes(node).Select(p => p.Detail.EndDateTime));
         }
 
         /// <summary>

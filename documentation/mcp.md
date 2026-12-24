@@ -38,7 +38,7 @@ dotnet run --project RegressionTests -c Release --no-build
 | update_task | projectId、taskId に加えて name、assignee、estimate、start、end、predecessors のうち変更する項目を指定 |
 | record_progress | projectId、taskId、entryId、percent、verifiedAt、evidence、remaining で検証履歴を追加 |
 
-更新には直近の読み取りまたは更新結果の `revision` も必要です。プロジェクト・タスク・履歴には呼び出し元で生成した別々のUUIDを使用します。同じ対象には同じIDを再利用します。名前は識別子ではありません。estimate は分、assignee はメンバーID、日時はタイムゾーン付き ISO 8601 を推奨します。日時・担当・見積は null で解除できます。predecessors は同じプロジェクト内の前段タスクID全件で置換します。空配列で全解除、省略で維持します。
+更新には直近の読み取りまたは更新結果の `revision` も必要です。プロジェクト・タスク・履歴には呼び出し元で生成した別々のUUIDを使用します。同じ対象には同じIDを再利用します。名前は識別子ではありません。estimate は分、assignee はメンバーID、日時は秒とUTCオフセットを含む ISO 8601（例 `2025-01-15T10:30:00+09:00`）を指定します。日時・担当・見積は null で解除できます。predecessors は同じプロジェクト内の前段タスクID全件で置換します。空配列で全解除、省略で維持します。
 
 ### 通信例
 

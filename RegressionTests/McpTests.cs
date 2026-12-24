@@ -8,10 +8,8 @@ using System.Text.Json.Nodes;
 
 internal static partial class Program
 {
-    static void McpTests(string path, SchedulerViewModel gui)
+    static void McpTests(string path, SchedulerViewModel gui, string exe)
     {
-        var config = Directory.GetParent(AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar))!.Name;
-        var exe = Path.GetFullPath($"../../../../SchedulerMcp/bin/{config}/net10.0/SchedulerMcp.exe", AppContext.BaseDirectory);
         using var child = Process.Start(new ProcessStartInfo(exe)
         {
             ArgumentList = { path }, RedirectStandardInput = true, RedirectStandardOutput = true,
@@ -34,9 +32,28 @@ internal static partial class Program
             return fail ? JsonValue.Create(text)! : JsonNode.Parse(text)!;
         }
 
+        void ExpectError(string line, int code, string label)
+        {
+            child.StandardInput.WriteLine(line);
+            var reply = JsonNode.Parse(child.StandardOutput.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(8)).Result!)!;
+            Check((int)reply["error"]!["code"]! == code, label);
+        }
+
+        ExpectError("{", -32700, "MCP invalid JSON");
+        ExpectError("[]", -32600, "MCP invalid envelope");
+        ExpectError("""{"jsonrpc":"2.0","id":null,"method":"ping"}""", -32600, "MCP rejects null request ID");
+        ExpectError("""{"jsonrpc":"2.0","id":"early","method":"tools/list"}""", -32002, "MCP before initialize");
+        ExpectError("""{"jsonrpc":"2.0","id":"bad","method":"initialize","params":{}}""", -32602, "MCP missing clientInfo");
         Check(Request("initialize", new { protocolVersion = "2025-06-18", capabilities = new { },
             clientInfo = new { name = "Fixture", version = "1" } })["capabilities"]!["tools"] != null, "MCP initialize");
+        ExpectError("""{"jsonrpc":"2.0","id":"wait","method":"tools/list"}""", -32002, "MCP requires initialized notification");
         child.StandardInput.WriteLine("""{"jsonrpc":"2.0","method":"notifications/initialized"}""");
+        child.StandardInput.WriteLine("""{"jsonrpc":"2.0","method":"notifications/unknown"}""");
+        Check(Request("ping", new { }).AsObject().Count == 0, "MCP unknown notification has no response");
+        ExpectError("""{"jsonrpc":"2.0","id":"again","method":"initialize"}""", -32600, "MCP rejects second handshake");
+        ExpectError("""{"jsonrpc":"2.0","id":"unknown","method":"badMethod"}""", -32601, "MCP unknown method");
+        ExpectError("""{"jsonrpc":"2.0","id":"args","method":"tools/call","params":{"name":"list_tasks","arguments":[]}}""",
+            -32602, "MCP arguments must be an object");
         Check(Request("tools/list", new { })["tools"]!.AsArray().Count == 6, "MCP discovery");
         var original = File.ReadAllText(path);
         var edit = gui.GetEditFilePathFor(path);
@@ -64,6 +81,12 @@ internal static partial class Program
         Call("record_progress", Progress());
         Check(!(bool)Call("record_progress", Progress())["changed"]!, "MCP idempotent evidence");
         var afterProgress = File.ReadAllText(edit);
+        Call("update_task", new { revision = Rev(), projectId, taskId, estimate = "90" }, true);
+        Call("update_task", new { revision = Rev(), projectId, taskId, estimate = -1 }, true);
+        Call("update_task", new { revision = Rev(), projectId, taskId, start = "2025-01-01" }, true);
+        Call("update_task", new { revision = Rev(), projectId, taskId, extra = 3 }, true);
+        Call("record_progress", new { revision = Rev(), projectId, taskId, entryId, percent = 40 }, true);
+        Check(afterProgress == File.ReadAllText(edit), "MCP invalid tool inputs leave files unchanged");
         Call("record_progress", new { revision = Rev(), projectId, taskId, entryId, percent = 90,
             evidence = "alternate evidence", verifiedAt = "2024-02-04T00:00:00Z", remaining = "確認" }, true);
         Call("record_progress", new { revision = Rev(), projectId, taskId, entryId = Guid.NewGuid(), percent = 50,

@@ -12,7 +12,19 @@ internal static partial class Program
     }
 
     [STAThread]
-    static void Main()
+    static int Main(string[] args)
+    {
+        if (args.Length == 0) return RunIsolated();
+        if (args.Length != 2 || args[0] != "--isolated" ||
+            !File.Exists(Path.Combine(AppContext.BaseDirectory, ".fixture")))
+            throw new InvalidOperationException("Run RegressionTests without arguments");
+
+        ServiceTests();
+        RunTests(args[1]);
+        return 0;
+    }
+
+    private static void RunTests(string server)
     {
         var app = new SchedulerViewModel();
         var p = app.TeamProjects.Projects.Single();
@@ -91,7 +103,7 @@ internal static partial class Program
             Check(!app.SaveAs(Path.Combine(path, "fail.json")) && app.CurrentFilePath == path, "failed save as");
             decision = true;
             BoundaryTests(folder.FullName);
-            McpTests(path, app);
+            McpTests(path, app, server);
         }
         finally
         {

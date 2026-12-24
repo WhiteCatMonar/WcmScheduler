@@ -3,45 +3,60 @@ using SchedulerCore.Domain;
 
 namespace SchedulerCore.Application;
 
+public sealed record MemberSummary(Guid Id, string? Name, string? Secondary);
+public sealed record ProjectSummary(Guid ProjectId, string? Name, int Total, int Done);
+public sealed record WorkspaceSummary(MemberSummary[] Members, ProjectSummary[] Projects);
+public sealed record TaskSummary(string TaskId, string? Name, string Status, string[] Predecessors,
+    Guid? Assignee, Guid[] Collaborators, DateTime? Start, DateTime? End, int? Estimate,
+    ProgressEntry? Progress, ProgressEntry[]? History);
+public sealed record ProjectDetails(Guid ProjectId, string? Name, TaskSummary[] Tasks, int Done, int Total);
+
 public static class ProjectProgress
 {
-    public static Dictionary<string, string[]> Dependencies(TaskEditorDataModel editor)
+    private static IEnumerable<(NodeDataModel Node, TaskState State, List<NodeDataModel> Prior)>
+        Resolve(TaskEditorDataModel editor, DateTime now)
     {
-        var owner = editor.Nodes.SelectMany(n => n.Ports.Select(p => (p.Id, Node: n.Id)))
-            .ToDictionary(pair => pair.Id, pair => pair.Node);
-        var links = editor.Connections.ToLookup(c => owner[c.ToPortId], c => owner[c.FromPortId]);
-        return editor.Nodes.ToDictionary(n => n.Id, n => links[n.Id].ToArray());
-    }
-
-    public static object Summary(RootSaveDataModel root, DateTime now, string revision, bool editing) =>
-        new { revision, editing, members = root.Members.Select(m =>
-                new { id = m.MemberId, name = m.PrimaryName, secondary = m.SecondaryName }),
-                projects = root.Projects.Select(p => new { projectId = p.ProjectId, name = p.ProjectName,
-                    total = p.TaskEditor.Nodes.Count, done = p.TaskEditor.Nodes.Count(n => n.Details.EndDateTime <= now) }) };
-
-    public static object Describe(ProjectDataModel project, DateTime now)
-    {
-        var editor = project.TaskEditor;
-        var links = Dependencies(editor);
-        var nodes = editor.Nodes.ToDictionary(n => n.Id);
-        var tasks = editor.Nodes.Select(node =>
+        var links = WorkspaceValidator.Dependencies(editor.Nodes, editor.Connections);
+        foreach (var node in editor.Nodes)
         {
             var d = node.Details;
-            var predecessors = links[node.Id];
-            var state = TaskStateRules.Evaluate(d.StartDateTime, d.EndDateTime, now, () =>
-                d.SuspensionPeriods.Any(p => p.StartDateTime <= now && now <= p.EndDateTime) ||
-                predecessors.Any(id => !(nodes[id].Details.EndDateTime <= now)));
-            return new { taskId = node.Id, name = d.TaskName, status = state.ToString(), predecessors,
-                assignee = d.AssigneeMemberId, collaborators = d.CollaboratorMemberIds,
-                start = d.StartDateTime, end = d.EndDateTime, estimate = d.WorkEstimateMinutes,
-                progress = d.ProgressHistory?.MaxBy(p => p.VerifiedAt), history = d.ProgressHistory };
-        }).ToList();
-        return new { projectId = project.ProjectId, name = project.ProjectName, tasks,
-            done = tasks.Count(t => t.status == "Done"), total = tasks.Count };
+            var prior = links[node];
+            var state = TaskStateRules.Evaluate(d.StartDateTime, d.EndDateTime, now,
+                d.SuspensionPeriods.Select(p => (p.StartDateTime, p.EndDateTime)),
+                prior.Select(p => p.Details.EndDateTime));
+            yield return (node, state, prior);
+        }
     }
 
-    public static void Record(NodeDetailsDataModel task, ProgressEntry entry)
+    public static WorkspaceSummary Summary(RootSaveDataModel root, DateTime now) =>
+        new(root.Members.Select(m => new MemberSummary(m.MemberId, m.PrimaryName, m.SecondaryName)).ToArray(),
+            root.Projects.Select(p =>
+            {
+                var counts = TaskCounts.Count(Resolve(p.TaskEditor, now).Select(t => t.State));
+                return new ProjectSummary(p.ProjectId, p.ProjectName, counts.Total, counts.Done);
+            }).ToArray());
+
+    public static ProjectDetails Describe(RootSaveDataModel root, Guid projectId, DateTime now)
     {
+        var project = root.Projects.SingleOrDefault(p => p.ProjectId == projectId)
+            ?? throw new ArgumentException("Unknown project");
+        var rows = Resolve(project.TaskEditor, now).ToList();
+        var counts = TaskCounts.Count(rows.Select(t => t.State));
+        var tasks = rows.Select(row =>
+        {
+            var d = row.Node.Details;
+            return new TaskSummary(row.Node.Id, d.TaskName, row.State.ToString(),
+                row.Prior.Select(p => p.Id).ToArray(), d.AssigneeMemberId, [.. d.CollaboratorMemberIds],
+                d.StartDateTime, d.EndDateTime, d.WorkEstimateMinutes,
+                d.ProgressHistory?.MaxBy(p => p.VerifiedAt), d.ProgressHistory?.ToArray());
+        }).ToArray();
+        return new(projectId, project.ProjectName, tasks, counts.Done, counts.Total);
+    }
+
+    public static void Record(RootSaveDataModel root, Guid projectId, Guid taskId, ProgressEntry entry)
+    {
+        var task = ProjectChanges.Task(ProjectChanges.Editor(root, projectId), taskId).Details;
+        WorkspaceValidator.ValidateEntry(entry);
         var history = task.ProgressHistory ??= [];
         if (history.SingleOrDefault(e => e.Id == entry.Id) is { } existing)
         {

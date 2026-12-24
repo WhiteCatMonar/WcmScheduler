@@ -1,4 +1,4 @@
-﻿using MainApplication.ViewModels.Core;
+using MainApplication.ViewModels.Core;
 using MainApplication.ViewModels.DependencyEditorModel;
 using MainApplication.ViewModels.ProjectModel;
 using System.Diagnostics;
@@ -310,20 +310,10 @@ namespace MainApplication.ViewModels.StatusBarModel
                 return;
             }
 
-            var nodes = project.DependencyEditor.Nodes.Nodes;
-            var total = nodes.Count;
-            if (total == 0)
-            {
-                SetProjectProgressCounts(0, 0, 0, 0, 0, 0);
-                return;
-            }
-
-            var ready = nodes.Count(node => node.Status == TaskNodeViewModel.TaskStatus.Ready);
-            var pending = nodes.Count(node => node.Status == TaskNodeViewModel.TaskStatus.Pending);
-            var inProgress = nodes.Count(node => node.Status == TaskNodeViewModel.TaskStatus.InProgress);
-            var done = nodes.Count(node => node.Status == TaskNodeViewModel.TaskStatus.Done);
-            var progress = (int)Math.Round((double)done / total * 100.0);
-            SetProjectProgressCounts(ready, pending, inProgress, done, total, progress);
+            var counts = SchedulerCore.Domain.TaskCounts.Count(project.DependencyEditor.Nodes.Nodes
+                .Select(node => (SchedulerCore.Domain.TaskState)node.Status));
+            SetProjectProgressCounts(counts.Ready, counts.Pending, counts.InProgress,
+                counts.Done, counts.Total, counts.Percent);
         }
 
         /// <summary>
