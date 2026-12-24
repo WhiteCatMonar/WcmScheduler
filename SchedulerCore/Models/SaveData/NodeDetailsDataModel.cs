@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Text.Json.Serialization;
 
-namespace MainApplication.Models.SaveData
+namespace SchedulerCore.Models.SaveData
 {
     /// <summary>
     /// ノード詳細情報の保存データ。
@@ -58,8 +58,12 @@ namespace MainApplication.Models.SaveData
         public List<SuspensionPeriodDataModel> SuspensionPeriods { get; set; } = [];
 
         /// <summary>
-        /// 備考コメント。
+        /// 検証済みの進捗履歴。
         /// </summary>
+        [JsonPropertyName("progress-history")]
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public List<ProgressEntry>? ProgressHistory { get; set; }
+
         [JsonPropertyName("comment")]
         public string? Comment { get; set; }
     }

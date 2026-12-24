@@ -1,6 +1,6 @@
 using System.Text.Json.Serialization;
 
-namespace MainApplication.Models.SaveData
+namespace SchedulerCore.Models.SaveData
 {
     /// <summary>
     /// ノード座標の保存データ。

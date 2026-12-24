@@ -261,6 +261,21 @@
             "$ref": "#/$defs/suspension-period"
           }
         },
+        "progress-history": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["id", "percent", "verified-at", "evidence", "remaining"],
+            "properties": {
+              "id": { "type": "string", "format": "uuid" },
+              "percent": { "type": "integer", "minimum": 0, "maximum": 100 },
+              "verified-at": { "type": "string", "format": "date-time" },
+              "evidence": { "type": "string", "minLength": 1 },
+              "remaining": { "type": "string" }
+            }
+          }
+        },
         "comment": {
           "$ref": "#/$defs/nullable-string",
           "description": "Task comment."

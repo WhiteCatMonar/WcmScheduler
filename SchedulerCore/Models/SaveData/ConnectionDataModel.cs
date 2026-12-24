@@ -1,7 +1,7 @@
 using System;
 using System.Text.Json.Serialization;
 
-namespace MainApplication.Models.SaveData
+namespace SchedulerCore.Models.SaveData
 {
     /// <summary>
     /// ノード間接続線の保存データ。

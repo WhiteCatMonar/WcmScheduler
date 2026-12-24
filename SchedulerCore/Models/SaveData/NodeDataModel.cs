@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Text.Json.Serialization;
 
-namespace MainApplication.Models.SaveData
+namespace SchedulerCore.Models.SaveData
 {
     public class NodeDataModel
     {

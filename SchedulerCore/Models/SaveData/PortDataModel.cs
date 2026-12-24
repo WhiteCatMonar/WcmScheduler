@@ -1,7 +1,7 @@
 using System;
 using System.Text.Json.Serialization;
 
-namespace MainApplication.Models.SaveData
+namespace SchedulerCore.Models.SaveData
 {
     /// <summary>
     /// ポート情報の保存データ。

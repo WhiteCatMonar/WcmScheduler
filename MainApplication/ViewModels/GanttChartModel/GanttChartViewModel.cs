@@ -363,19 +363,16 @@ namespace MainApplication.ViewModels.GanttChartModel
                 DisplaySettings.RefreshMemberOptions(_dependencyEditor.TeamMembers);
                 DisplaySettings.RefreshStatusOptions();
 
-                var startDate = GetTimelineStartDate();
-                TimelineStartDate = startDate;
-
-                var tasks = _service.CreateProjectTasks(
+                var (startDate, tasks) = _service.CreateProjectTasks(
                     _dependencyEditor,
                     _projectIdProvider(),
                     MemberAvailabilityProvider,
-                    startDate,
                     DayWidth,
                     RowHeight,
                     _specialHolidays,
                     DisplaySettings
                 );
+                TimelineStartDate = startDate;
                 var endDate = GetTimelineEndDate(tasks, startDate);
                 _timelineEndDate = endDate;
                 RebuildTimeline(startDate, endDate);
@@ -765,26 +762,6 @@ namespace MainApplication.ViewModels.GanttChartModel
         }
 
         /// <summary>
-        /// 表示開始日を取得する
-        /// </summary>
-        /// <returns>表示開始日</returns>
-        private DateOnly GetTimelineStartDate()
-        {
-            var dates = _dependencyEditor.Nodes.Nodes
-                .SelectMany(node => new[]
-                {
-                    node.Detail.StartDateTime,
-                    node.Detail.EndDateTime
-                })
-                .Where(value => value != null)
-                .Select(value => DateOnly.FromDateTime(value!.Value.Date))
-                .ToList();
-
-            dates.Add(DateOnly.FromDateTime(DateTime.Today));
-            return dates.Min().AddDays(-1);
-        }
-
-        /// <summary>
         /// 表示終了日を取得する
         /// </summary>
         /// <param name="tasks">表示タスク一覧</param>
@@ -798,7 +775,7 @@ namespace MainApplication.ViewModels.GanttChartModel
                 .Max();
 
             var minimumEnd = startDate.AddDays(DefaultVisibleDays - 1);
-            return endDate > minimumEnd ? endDate.AddDays(1) : minimumEnd;
+            return endDate == DateOnly.MaxValue ? endDate : endDate > minimumEnd ? endDate.AddDays(1) : minimumEnd;
         }
 
         /// <summary>

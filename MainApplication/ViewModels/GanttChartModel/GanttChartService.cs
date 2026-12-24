@@ -1,3 +1,4 @@
+using SchedulerCore.Domain;
 using MainApplication.ViewModels.DependencyEditorModel;
 using MainApplication.ViewModels.ProjectModel;
 using MainApplication.ViewModels.TeamModel;
@@ -15,16 +16,15 @@ namespace MainApplication.ViewModels.GanttChartModel
         /// <param name="dependencyEditor">対象依存関係編集</param>
         /// <param name="projectId">対象プロジェクトID</param>
         /// <param name="memberAvailabilityProvider">プロジェクト内メンバー稼働条件提供元</param>
-        /// <param name="timelineStartDate">表示開始日</param>
         /// <param name="dayWidth">1日分の表示幅</param>
         /// <param name="rowHeight">1行分の表示高さ</param>
         /// <param name="specialHolidays">特別休日一覧</param>
-        /// <returns>ガントタスク一覧</returns>
-        public List<GanttTaskItemViewModel> CreateProjectTasks(
+        /// <param name="displaySettings">表示設定</param>
+        /// <returns>表示開始日とガントタスク一覧</returns>
+        public (DateOnly StartDate, List<GanttTaskItemViewModel> Tasks) CreateProjectTasks(
             DependencyEditorViewModel dependencyEditor,
             Guid projectId,
             IProjectMemberAvailabilityProvider? memberAvailabilityProvider,
-            DateOnly timelineStartDate,
             double dayWidth,
             double rowHeight,
             IEnumerable<DateOnly> specialHolidays,
@@ -35,7 +35,12 @@ namespace MainApplication.ViewModels.GanttChartModel
             var schedules = CalculateSchedules(dependencyEditor, (member, date) =>
                 memberAvailabilityProvider?.GetEffectiveWorkTimeMinutes(projectId, member, date)
                 ?? member.GetDefaultWorkTimeMinutes(date, holidays));
-            var dependencyOrder = CreateDependencyOrderMap(dependencyEditor);
+            // 逆算で入力済みの終了日時より前に延びるバーも表示領域に含める。
+            var earliest = schedules.Where(s => s.HasSchedule)
+                .Select(s => DateOnly.FromDateTime(s.StartDateTime))
+                .Append(DateOnly.FromDateTime(DateTime.Today)).Min();
+            var timelineStartDate = earliest == DateOnly.MinValue ? earliest : earliest.AddDays(-1);
+            var dependencyOrder = schedules.Select((s, i) => (s.Node, i)).ToDictionary(x => x.Node, x => x.i);
             var result = new List<GanttTaskItemViewModel>();
             var index = 0;
 
@@ -98,7 +103,7 @@ namespace MainApplication.ViewModels.GanttChartModel
                 index++;
             }
 
-            return result;
+            return (timelineStartDate, result);
         }
 
         /// <summary>
@@ -132,7 +137,7 @@ namespace MainApplication.ViewModels.GanttChartModel
 
             var startDate = DateOnly.FromDateTime(schedule.StartDateTime.Date);
             var endDate = DateOnly.FromDateTime(schedule.EndDateTime.Date);
-            for (var date = startDate; date <= endDate; date = date.AddDays(1))
+            for (var date = startDate; date <= endDate && date < DateOnly.MaxValue; date = date.AddDays(1))
             {
                 var segmentStart = Max(schedule.StartDateTime, date.ToDateTime(TimeOnly.MinValue));
                 var segmentEnd = Min(schedule.EndDateTime, date.AddDays(1).ToDateTime(TimeOnly.MinValue));
@@ -179,163 +184,31 @@ namespace MainApplication.ViewModels.GanttChartModel
             );
         }
 
-        /// <summary>
-        /// ノード一覧から算定済み予定を生成する
-        /// </summary>
-        /// <param name="dependencyEditor">対象依存関係編集</param>
-        /// <param name="specialHolidays">特別休日一覧</param>
-        /// <returns>算定済み予定一覧</returns>
         private static List<GanttTaskSchedule> CalculateSchedules(
-            DependencyEditorViewModel dependencyEditor,
-            Func<TeamMemberViewModel, DateOnly, int> workMinutes
-        )
+            DependencyEditorViewModel editor, Func<TeamMemberViewModel, DateOnly, int> workMinutes)
         {
-            var schedules = new Dictionary<TaskNodeViewModel, GanttTaskSchedule>();
-            var nodes = dependencyEditor.Nodes.Nodes.ToList();
-
-            foreach (var node in nodes)
+            var nodes = editor.Nodes.Nodes.ToDictionary(n => n.NodeGuid);
+            var owners = nodes.Values.SelectMany(n => n.AllPorts.Select(port => (port, n.NodeGuid)))
+                .ToDictionary(pair => pair.port, pair => pair.NodeGuid);
+            var links = editor.Connections.Connections.ToLookup(c => owners[c.ToPort], c => owners[c.FromPort]);
+            var inputs = nodes.Values.Select(node =>
             {
-                CalculateSchedule(node, dependencyEditor, schedules, [], workMinutes);
-            }
-
-            foreach (var node in nodes.Where(node => !schedules.ContainsKey(node)))
+                var detail = node.Detail;
+                var member = ResolveAssignee(editor, detail.AssigneeMemberId);
+                return new ScheduleInput(node.NodeGuid, detail.StartDateTime, detail.EndDateTime,
+                    detail.WorkEstimateMinutes.GetValueOrDefault(), node.Status == TaskNodeViewModel.TaskStatus.Ready,
+                    links[node.NodeGuid].ToArray(), detail.NormalizedSuspensionPeriods,
+                    date => member == null ? 480 : workMinutes(member, date));
+            });
+            return ScheduleCalculator.Calculate(inputs, DateTime.Now).Select(pair =>
             {
-                schedules[node] = GanttTaskSchedule.CreateError(
-                    node,
-                    DateTime.Today,
-                    "見積時間が未設定です"
-                );
-            }
-
-            return [.. schedules.Values];
-        }
-
-        /// <summary>
-        /// 指定ノードの予定期間を算定する
-        /// </summary>
-        /// <param name="node">対象ノード</param>
-        /// <param name="dependencyEditor">対象依存関係編集</param>
-        /// <param name="schedules">算定済み予定</param>
-        /// <param name="visiting">循環検出用ノード集合</param>
-        /// <param name="specialHolidays">特別休日一覧</param>
-        /// <returns>算定済み予定</returns>
-        private static GanttTaskSchedule? CalculateSchedule(
-            TaskNodeViewModel node,
-            DependencyEditorViewModel dependencyEditor,
-            Dictionary<TaskNodeViewModel, GanttTaskSchedule> schedules,
-            HashSet<TaskNodeViewModel> visiting,
-            Func<TeamMemberViewModel, DateOnly, int> workMinutes
-        )
-        {
-            if (schedules.TryGetValue(node, out var existing))
-            {
-                return existing;
-            }
-
-            if (!visiting.Add(node))
-            {
-                return null;
-            }
-
-            var detail = node.Detail;
-            var estimateMinutes = detail.WorkEstimateMinutes.GetValueOrDefault();
-            var isEndOnly = detail.StartDateTime == null && detail.EndDateTime != null;
-            DateTime? start = detail.StartDateTime;
-            DateTime? end = detail.EndDateTime;
-
-            if (start != null && end != null)
-            {
-                return AddSchedule(node, schedules, visiting, start.Value, end.Value, isEndOnly);
-            }
-
-            if (estimateMinutes <= 0)
-            {
-                visiting.Remove(node);
-                schedules[node] = GanttTaskSchedule.CreateError(
-                    node,
-                    start ?? end ?? DateTime.Today,
-                    "見積時間が未設定です"
-                );
-                return null;
-            }
-
-            GanttTaskSchedule Fail(string reason)
-            {
-                visiting.Remove(node);
-                return schedules[node] = GanttTaskSchedule.CreateError(node, start ?? end ?? DateTime.Today, reason);
-            }
-
-            if (start == null && end == null)
-            {
-                foreach (var predecessor in GetPredecessors(node, dependencyEditor))
-                {
-                    var prior = CalculateSchedule(predecessor, dependencyEditor, schedules, visiting, workMinutes);
-                    if (prior is not { HasSchedule: true })
-                        return Fail("前段タスクの予定を算定できません");
-                    if (start == null || prior.EndDateTime > start)
-                        start = prior.EndDateTime;
-                }
-                start ??= DateTime.Today;
-                if (node.Status == TaskNodeViewModel.TaskStatus.Ready && start < DateTime.Now)
-                    start = DateTime.Now;
-            }
-
-            var member = ResolveAssignee(dependencyEditor, detail.AssigneeMemberId);
-            var calculated = ShiftWorkTime(start ?? end!.Value, estimateMinutes, isEndOnly,
-                date => member == null ? 480 : workMinutes(member, date), detail.NormalizedSuspensionPeriods);
-            if (calculated == null)
-                return Fail("計算範囲内に必要な稼働時間がありません");
-            start ??= calculated.Value;
-            end ??= calculated.Value;
-            return AddSchedule(node, schedules, visiting, start.Value, end.Value, isEndOnly);
-        }
-
-        /// <summary>
-        /// 予定を算定済み予定へ追加する
-        /// </summary>
-        /// <param name="node">対象ノード</param>
-        /// <param name="schedules">算定済み予定</param>
-        /// <param name="visiting">循環検出用ノード集合</param>
-        /// <param name="start">開始日時</param>
-        /// <param name="end">終了日時</param>
-        /// <param name="isEndOnly">終了日時のみ設定されているか</param>
-        /// <returns>追加した予定</returns>
-        private static GanttTaskSchedule AddSchedule(
-            TaskNodeViewModel node,
-            Dictionary<TaskNodeViewModel, GanttTaskSchedule> schedules,
-            HashSet<TaskNodeViewModel> visiting,
-            DateTime start,
-            DateTime end,
-            bool isEndOnly
-        )
-        {
-            var normalizedEnd = end <= start ? start.AddMinutes(1) : end;
-            var schedule = GanttTaskSchedule.CreateSchedule(node, start, normalizedEnd, isEndOnly);
-            schedules[node] = schedule;
-            visiting.Remove(node);
-            return schedule;
-        }
-
-        /// <summary>
-        /// 前段タスク一覧を取得する
-        /// </summary>
-        /// <param name="node">対象ノード</param>
-        /// <param name="dependencyEditor">対象依存関係編集</param>
-        /// <returns>前段ノード一覧</returns>
-        private static IEnumerable<TaskNodeViewModel> GetPredecessors(TaskNodeViewModel node, DependencyEditorViewModel dependencyEditor)
-        {
-            var inputPortIds = node.InputPorts.Select(port => port.PortGuid).ToHashSet();
-            foreach (var connection in dependencyEditor.Connections.Connections)
-            {
-                if (inputPortIds.Contains(connection.ToPort.PortGuid))
-                {
-                    var predecessor = dependencyEditor.Nodes.Nodes.FirstOrDefault(item => item.OutputPorts.Contains(connection.FromPort));
-                    if (predecessor != null)
-                    {
-                        yield return predecessor;
-                    }
-                }
-            }
+                var node = nodes[pair.Key];
+                var result = pair.Value;
+                return result.Error == null
+                    ? GanttTaskSchedule.CreateSchedule(node, result.Start, result.End,
+                        node.Detail.StartDateTime == null && node.Detail.EndDateTime != null)
+                    : GanttTaskSchedule.CreateError(node, result.Start, result.Error);
+            }).ToList();
         }
 
         /// <summary>
@@ -366,95 +239,6 @@ namespace MainApplication.ViewModels.GanttChartModel
                     .OrderBy(item => dependencyOrder.GetValueOrDefault(item.Node, int.MaxValue))
                     .ThenBy(item => item.Node.Detail.TaskName)
             };
-        }
-
-        /// <summary>
-        /// 依存関係に基づく表示順インデックスを作成する
-        /// </summary>
-        /// <param name="dependencyEditor">対象依存関係編集</param>
-        /// <returns>タスクノード別依存順インデックス</returns>
-        private static Dictionary<TaskNodeViewModel, int> CreateDependencyOrderMap(DependencyEditorViewModel dependencyEditor)
-        {
-            var orderedNodes = new List<TaskNodeViewModel>();
-            var visited = new HashSet<TaskNodeViewModel>();
-            foreach (var node in dependencyEditor.Nodes.Nodes)
-            {
-                VisitDependencyOrder(node, dependencyEditor, visited, orderedNodes);
-            }
-
-            return orderedNodes
-                .Select((node, index) => new { node, index })
-                .ToDictionary(item => item.node, item => item.index);
-        }
-
-        /// <summary>
-        /// 前段タスクを優先して依存順一覧へノードを追加する
-        /// </summary>
-        /// <param name="node">対象ノード</param>
-        /// <param name="dependencyEditor">対象依存関係編集</param>
-        /// <param name="visited">訪問済みノード集合</param>
-        /// <param name="orderedNodes">依存順ノード一覧</param>
-        private static void VisitDependencyOrder(
-            TaskNodeViewModel node,
-            DependencyEditorViewModel dependencyEditor,
-            HashSet<TaskNodeViewModel> visited,
-            List<TaskNodeViewModel> orderedNodes
-        )
-        {
-            if (!visited.Add(node))
-            {
-                return;
-            }
-
-            foreach (var predecessor in GetPredecessors(node, dependencyEditor))
-            {
-                VisitDependencyOrder(predecessor, dependencyEditor, visited, orderedNodes);
-            }
-
-            orderedNodes.Add(node);
-        }
-
-        // 日ごとの稼働区間から中断を除き、順算と逆算で同じ区間を使用する。
-        private static DateTime? ShiftWorkTime(DateTime anchor, int minutes, bool backwards,
-            Func<DateOnly, int> workMinutes, IReadOnlyList<SuspensionPeriodRange> pauses)
-        {
-            var remaining = TimeSpan.FromMinutes(minutes);
-            var day = anchor.Date;
-            // 全日休業や参加期間終了後も探索を有限にする。
-            for (var count = 0; count < 36525 && day < DateTime.MaxValue.Date; count++)
-            {
-                var left = backwards ? day : Max(day, anchor);
-                var right = day.AddMinutes(Math.Clamp(workMinutes(DateOnly.FromDateTime(day)), 0, 1440));
-                if (backwards)
-                    right = Min(right, anchor);
-
-                for (int i = 0; left < right && i < pauses.Count; i++)
-                {
-                    var pause = pauses[backwards ? pauses.Count - 1 - i : i];
-                    if (pause.EndDateTime <= left || pause.StartDateTime >= right)
-                        continue;
-                    var available = backwards ? right - Min(right, pause.EndDateTime)
-                                              : Max(left, pause.StartDateTime) - left;
-                    if (remaining <= available)
-                        return backwards ? right - remaining : left + remaining;
-                    remaining -= available;
-                    if (backwards)
-                        right = pause.StartDateTime;
-                    else
-                        left = pause.EndDateTime;
-                }
-
-                if (left < right)
-                {
-                    if (remaining <= right - left)
-                        return backwards ? right - remaining : left + remaining;
-                    remaining -= right - left;
-                }
-                if (backwards && day == DateTime.MinValue)
-                    break;
-                day = day.AddDays(backwards ? -1 : 1);
-            }
-            return null;
         }
 
         /// <summary>

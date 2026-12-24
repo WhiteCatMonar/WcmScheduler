@@ -2,7 +2,6 @@ using MainApplication.ViewModels.Actions;
 using MainApplication.ViewModels.Core;
 using MainApplication.ViewModels.DependencyEditorModel;
 using MainApplication.ViewModels.ProjectModel;
-using MainApplication.ViewModels.Service;
 using System.Collections.ObjectModel;
 using System.Windows;
 using System.Windows.Input;
@@ -20,7 +19,6 @@ namespace MainApplication.ViewModels.DependencyEditorModel
          * --------------------------------------------------------- */
 
         private readonly UndoRedoManager _undoRedo;
-        private readonly IDateTimeEditorService _dateTimeEditor;
         private readonly DependencyEditorViewModel _editor;
 
         /* ---------------------------------------------------------
@@ -30,10 +28,9 @@ namespace MainApplication.ViewModels.DependencyEditorModel
         /// <summary>
         /// ノード管理ViewModelを生成する。
         /// </summary>
-        public TaskNodeCollectionViewModel(UndoRedoManager undoRedo, IDateTimeEditorService dateTimeEditor, DependencyEditorViewModel editor)
+        public TaskNodeCollectionViewModel(UndoRedoManager undoRedo, DependencyEditorViewModel editor)
         {
             _undoRedo = undoRedo ?? throw new ArgumentNullException(nameof(undoRedo));
-            _dateTimeEditor = dateTimeEditor ?? throw new ArgumentNullException(nameof(dateTimeEditor));
             _editor = editor ?? throw new ArgumentNullException(nameof(editor));
 
             AddNodeCommand = new RelayCommand(AddNode);
@@ -116,9 +113,6 @@ namespace MainApplication.ViewModels.DependencyEditorModel
         public void AddNode()
         {
             var node = CreateDefaultNode();
-
-            node.Position = new(20, 20);
-
             var action = new AddNodeAction(Nodes, node);
             _undoRedo.Execute(action);
 
@@ -131,34 +125,8 @@ namespace MainApplication.ViewModels.DependencyEditorModel
         /// </summary>
         private TaskNodeViewModel CreateDefaultNode()
         {
-            var node = new TaskNodeViewModel(_undoRedo, _dateTimeEditor)
-            {
-                NodeGuid = Guid.NewGuid()
-            };
-            if (_editor.TeamMembers != null)
-            {
-                node.Detail.SetMembers(_editor.TeamMembers);
-            }
-
-            var input = new PortViewModel
-            {
-                PortGuid = Guid.NewGuid(),
-                Name = "Input",
-                Type = PortViewModel.PortType.Input
-            };
-
-            var output = new PortViewModel
-            {
-                PortGuid = Guid.NewGuid(),
-                Name = "Output",
-                Type = PortViewModel.PortType.Output
-            };
-            
-            node.InputPorts.Add(input);
-            node.OutputPorts.Add(output);
-
-
-            return node;
+            var data = SchedulerCore.Application.ProjectChanges.CreateTask(Guid.NewGuid(), "(New Task)", Nodes.Count);
+            return Mappers.NodeMapper.ToViewModel(data, _editor);
         }
 
         /// <summary>選択中ノード削除コマンド</summary>

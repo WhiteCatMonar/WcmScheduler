@@ -1,6 +1,6 @@
 using System;
 
-namespace MainApplication.ViewModels.ProjectModel
+namespace SchedulerCore.Domain
 {
     /// <summary>
     /// 正規化済み中断期間を表す読み取り専用データ。

@@ -1,5 +1,5 @@
-using MainApplication.Infrastructure;
-using MainApplication.Models.SaveData;
+using SchedulerCore.Infrastructure;
+using SchedulerCore.Models.SaveData;
 using MainApplication.ViewModels.Core;
 using MainApplication.ViewModels.SettingsModel;
 using MainApplication.ViewModels.StatusBarModel;
@@ -41,7 +41,7 @@ namespace MainApplication.ViewModels
          * --------------------------------------------------------- */
 
         private readonly IJsonSerializerService _jsonSerializer;
-        private readonly IFileService _fileService;
+        private string? _formalContents;
         private readonly DispatcherTimer _dirtyRefreshTimer;
         private string? _savedSnapshotJson;
         private string? _lastAutoSavedSnapshotJson;
@@ -177,7 +177,6 @@ namespace MainApplication.ViewModels
         {
             /* サービス */
             _jsonSerializer = new JsonSerializerService();
-            _fileService = new FileService();
             StatusBar = new StatusBarViewModel();
 
             /* 子となるViewModelの生成 */
@@ -263,7 +262,7 @@ namespace MainApplication.ViewModels
         /// <param name="path">読み込み対象の正式保存ファイルパス。</param>
         /// <param name="restoreEditFile">既存の編集作業ファイルを復元するかどうか。</param>
         /// <returns>読み込みに成功した場合はtrue。</returns>
-        public bool LoadFromFile(string path, bool restoreEditFile = false)
+        public bool LoadFromFile(string path, bool restoreEditFile = false, string? expectedDraftRevision = null)
         {
             if (string.IsNullOrEmpty(path))
             {
@@ -274,24 +273,21 @@ namespace MainApplication.ViewModels
             {
                 var formalPath = GetFormalFilePath(path);
                 var editPath = GetEditFilePath(formalPath);
-                var formalRoot = LoadRootDataModel(formalPath);
-                if (formalRoot == null)
-                {
-                    return false;
-                }
-
-                var restoring = restoreEditFile && File.Exists(editPath);
-                var json = _fileService.LoadText(restoring ? editPath : formalPath);
-                var root = _jsonSerializer.Deserialize<RootSaveDataModel>(json);
-                if (root == null)
-                    return false;
-
+                using var transaction = new WorkspaceTransaction(formalPath);
+                if (expectedDraftRevision != null && expectedDraftRevision != transaction.Revision)
+                    throw new IOException("確認中にファイルが更新されました。再度開いてください。");
+                var original = transaction.Original ?? throw new FileNotFoundException();
+                var formalRoot = ProjectStore.Read(original);
+                var restoring = restoreEditFile && transaction.Draft != null;
+                var json = restoring ? transaction.Draft! : original;
+                var root = restoring ? ProjectStore.Read(json) : formalRoot;
                 ApplyRootDataModel(root, () =>
                 {
                     if (!restoring)
-                        WriteSnapshot(editPath, json);
+                        transaction.WriteDraft(json);
                 });
 
+                _formalContents = original;
                 _currentFilePath = formalPath;
                 _currentEditFilePath = editPath;
                 _savedSnapshotJson = _jsonSerializer.Serialize(formalRoot);
@@ -306,8 +302,9 @@ namespace MainApplication.ViewModels
                 UpdateStatusBarState();
                 return true;
             }
-            catch
+            catch (Exception ex)
             {
+                StatusBar.FailOperation(ex.Message);
                 return false;
             }
         }
@@ -378,7 +375,6 @@ namespace MainApplication.ViewModels
 
             if (SaveToFile(path))
                 return true;
-            StatusBar.FailOperation("保存できませんでした。外部更新や保存先を確認してください。");
             return false;
         }
 
@@ -391,23 +387,18 @@ namespace MainApplication.ViewModels
             {
                 var formalPath = GetFormalFilePath(path);
                 var editPath = GetEditFilePath(formalPath);
-                if (string.Equals(editPath, _currentEditFilePath, StringComparison.OrdinalIgnoreCase))
-                {
-                    if (!CheckExternalChanges())
-                        return false;
-                }
-                else if (File.Exists(editPath))
-                {
-                    StatusBar.FailOperation("保存先に編集作業ファイルがあります。別の名前を指定してください。");
+                var current = string.Equals(editPath, _currentEditFilePath, StringComparison.OrdinalIgnoreCase);
+                if (current && !CheckExternalChanges())
                     return false;
-                }
 
+                using var transaction = new WorkspaceTransaction(formalPath);
+                if (current && transaction.Original != _formalContents)
+                    throw new IOException("正式ファイルが変更されました。別名で保存してください。");
+                if (transaction.Draft != null && (!current || transaction.Draft != _editContents))
+                    throw new IOException("編集作業ファイルが変更されています。");
                 var json = CreateCurrentSnapshot();
-                WriteSnapshot(editPath, json);
-                if (editPath == _currentEditFilePath)
-                    _editContents = json;
-                CreateBackupFiles(formalPath);
-                WriteSnapshot(formalPath, json);
+                transaction.Save(json, AppSettingsManager.Current.AutoBackupGenerationCount);
+                _formalContents = json;
                 _editContents = json;
                 _deferredContents = null;
                 _currentFilePath = formalPath;
@@ -420,8 +411,9 @@ namespace MainApplication.ViewModels
                 UpdateStatusBarState();
                 return true;
             }
-            catch
+            catch (Exception ex)
             {
+                StatusBar.FailOperation(ex.Message);
                 return false;
             }
         }
@@ -454,10 +446,13 @@ namespace MainApplication.ViewModels
 
             try
             {
-                WriteSnapshot(_currentEditFilePath, currentSnapshot);
+                using var transaction = new WorkspaceTransaction(_currentFilePath!);
+                if (transaction.Draft != null && transaction.Draft != _editContents)
+                    return;
+                transaction.WriteDraft(currentSnapshot);
                 _editContents = _lastAutoSavedSnapshotJson = currentSnapshot;
             }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or System.Text.Json.JsonException or FormatException)
             {
                 StatusBar.FailOperation("自動保存に失敗しました。保存先を確認してください。");
             }
@@ -492,9 +487,20 @@ namespace MainApplication.ViewModels
         /// </summary>
         /// <param name="path">正式保存ファイルパス。</param>
         /// <returns>編集作業ファイルが存在する場合はtrue。</returns>
-        public bool HasEditFile(string path)
+        public bool HasEditFile(string path) => File.Exists(GetEditFilePath(GetFormalFilePath(path)));
+
+        public string? InspectRevision(string path)
         {
-            return File.Exists(GetEditFilePath(GetFormalFilePath(path)));
+            try
+            {
+                using var transaction = new WorkspaceTransaction(GetFormalFilePath(path));
+                return transaction.Revision;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                StatusBar.FailOperation(ex.Message);
+                return null;
+            }
         }
 
         /// <summary>
@@ -517,39 +523,6 @@ namespace MainApplication.ViewModels
             return _jsonSerializer.Serialize(root);
         }
 
-        /// <summary>
-        /// 指定ファイルから保存データモデルを読み込む。
-        /// </summary>
-        /// <param name="path">読み込み元パス。</param>
-        /// <returns>保存データモデル。</returns>
-        private RootSaveDataModel? LoadRootDataModel(string path)
-        {
-            var json = _fileService.LoadText(path);
-            return _jsonSerializer.Deserialize<RootSaveDataModel>(json);
-        }
-
-        /// <summary>
-        /// 現在のスナップショットを編集作業ファイルへ保存する。
-        /// </summary>
-        /// <param name="json">保存データJSON。</param>
-        private static void WriteSnapshot(string path, string json)
-        {
-            var directory = Path.GetDirectoryName(path);
-            if (!string.IsNullOrEmpty(directory))
-                Directory.CreateDirectory(directory);
-
-            var temp = path + "." + Guid.NewGuid() + ".tmp";
-            try
-            {
-                File.WriteAllText(temp, json, System.Text.Encoding.UTF8);
-                File.Move(temp, path, true);
-            }
-            finally
-            {
-                File.Delete(temp);
-            }
-        }
-
         private string? _editContents;
         private string? _deferredContents;
         private bool _checking;
@@ -568,7 +541,7 @@ namespace MainApplication.ViewModels
             {
                 if (!File.Exists(_currentEditFilePath))
                     return true;
-                var disk = _fileService.LoadText(_currentEditFilePath);
+                var disk = File.ReadAllText(_currentEditFilePath);
                 if (disk == _editContents)
                 {
                     _deferredContents = null;
@@ -580,12 +553,12 @@ namespace MainApplication.ViewModels
                 _deferredContents = disk;
                 RefreshDirtyState();
                 var reload = ConfirmExternalReload?.Invoke(IsDirty);
-                if (reload == null || disk != _fileService.LoadText(_currentEditFilePath))
+                using var transaction = new WorkspaceTransaction(_currentFilePath!);
+                if (reload == null || disk != transaction.Draft)
                     return false;
                 if (reload.Value)
                 {
-                    var root = _jsonSerializer.Deserialize<RootSaveDataModel>(disk)
-                        ?? throw new InvalidDataException();
+                    var root = ProjectStore.Read(disk);
                     ApplyRootDataModel(root, () => { });
                     _lastAutoSavedSnapshotJson = CreateCurrentSnapshot();
                     RefreshDirtyState();
@@ -593,7 +566,7 @@ namespace MainApplication.ViewModels
                 else
                 {
                     disk = CreateCurrentSnapshot();
-                    WriteSnapshot(_currentEditFilePath, disk);
+                    transaction.WriteDraft(disk);
                     _lastAutoSavedSnapshotJson = disk;
                 }
                 _editContents = disk;
@@ -621,9 +594,15 @@ namespace MainApplication.ViewModels
                 return;
             }
 
-            if (File.Exists(_currentEditFilePath) && _fileService.LoadText(_currentEditFilePath) == _editContents)
+            try
             {
-                File.Delete(_currentEditFilePath);
+                using var transaction = new WorkspaceTransaction(_currentFilePath!);
+                if (transaction.Draft == _editContents)
+                    transaction.DiscardDraft();
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or System.Text.Json.JsonException or FormatException)
+            {
+                StatusBar.FailOperation("編集作業ファイルを保持しました。");
             }
         }
 
@@ -663,66 +642,7 @@ namespace MainApplication.ViewModels
         /// <returns>編集作業ファイルパス。</returns>
         private static string GetEditFilePath(string formalPath)
         {
-            var directory = Path.GetDirectoryName(formalPath) ?? string.Empty;
-            var fileName = Path.GetFileNameWithoutExtension(formalPath);
-            return Path.Combine(directory, $"{fileName}.edit.json");
-        }
-
-        /// <summary>
-        /// バックアップファイルを作成する。
-        /// </summary>
-        /// <param name="formalPath">正式保存ファイルパス。</param>
-        private static void CreateBackupFiles(string formalPath)
-        {
-            if (!File.Exists(formalPath))
-            {
-                return;
-            }
-
-            var generationCount = Math.Max(0, AppSettingsManager.Current.AutoBackupGenerationCount);
-            if (generationCount <= 0)
-            {
-                return;
-            }
-
-            for (var generation = generationCount - 1; generation >= 1; generation--)
-            {
-                var source = GetBackupFilePath(formalPath, generation - 1);
-                var destination = GetBackupFilePath(formalPath, generation);
-                if (!File.Exists(source))
-                {
-                    continue;
-                }
-
-                if (File.Exists(destination))
-                {
-                    File.Delete(destination);
-                }
-
-                File.Move(source, destination);
-            }
-
-            var latestBackupPath = GetBackupFilePath(formalPath, 0);
-            if (File.Exists(latestBackupPath))
-            {
-                File.Delete(latestBackupPath);
-            }
-
-            File.Copy(formalPath, latestBackupPath);
-        }
-
-        /// <summary>
-        /// バックアップファイルパスを取得する。
-        /// </summary>
-        /// <param name="formalPath">正式保存ファイルパス。</param>
-        /// <param name="generation">世代番号。</param>
-        /// <returns>バックアップファイルパス。</returns>
-        private static string GetBackupFilePath(string formalPath, int generation)
-        {
-            var directory = Path.GetDirectoryName(formalPath) ?? string.Empty;
-            var fileName = Path.GetFileNameWithoutExtension(formalPath);
-            var suffix = generation == 0 ? "backup" : $"backup.{generation}";
-            return Path.Combine(directory, $"{fileName}.{suffix}.json");
+            return ProjectStore.EditPath(formalPath);
         }
 
         /* ---------------------------------------------------------

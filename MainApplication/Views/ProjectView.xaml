@@ -11,7 +11,7 @@
         </Style>
 
         <DataTemplate x:Key="PlaceholderTemplate">
-            <TextBlock Text="タスクが選択されていません"
+            <TextBlock TextWrapping="Wrap" Text="「タスク追加」で最初の作業を作成します。ノードを選択して名前と見積時間を入力し、前の作業の出力から次の作業の入力へドラッグしてつなぎます。"
                        Foreground="{DynamicResource PlaceholderTextBrush}"
                        FontStyle="Italic"
                        Margin="5"/>

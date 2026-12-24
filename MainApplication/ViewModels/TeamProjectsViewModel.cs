@@ -1,4 +1,4 @@
-using MainApplication.Models.SaveData;
+using SchedulerCore.Models.SaveData;
 using MainApplication.ViewModels.Core;
 using MainApplication.ViewModels.DependencyEditorModel;
 using MainApplication.ViewModels.ProjectModel;

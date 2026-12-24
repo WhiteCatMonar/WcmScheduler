@@ -1,0 +1,77 @@
+# ローカル MCP 接続
+
+## 最初のプロジェクトを用意する
+
+Windows と .NET 10 SDK を使用します。リポジトリのルートで次を実行します。
+
+```powershell
+dotnet build WcmScheduler.sln -c Release
+dotnet run --project RegressionTests -c Release --no-build
+.\MainApplication\bin\Release\net10.0-windows\MainApplication.exe
+```
+
+1. 「チーム内プロジェクト」でプロジェクト名を設定し、「ファイル」から「名前を付けて保存」を選びます。ここでは架空の例として `C:\Schedules\trial.json` に保存します。
+2. MCPクライアントのローカルサーバー設定に次の内容を追加します。実行ファイルと正式ファイルの絶対パスを環境に合わせてください。サーバーは指定した1ファイルだけを扱います。
+3. クライアントを起動し、まず `list_projects` を呼びます。既存の編集作業ファイルがある場合は利用者に内容と使用可否を確認してから更新してください。
+
+```json
+{
+  "mcpServers": {
+    "wcm-scheduler": {
+      "command": "C:\\Git\\WcmScheduler\\SchedulerMcp\\bin\\Release\\net10.0\\SchedulerMcp.exe",
+      "args": ["C:\\Schedules\\trial.json"]
+    }
+  }
+}
+```
+
+通信は標準入出力の UTF-8 JSON-RPC 2.0 です。メッセージごとに改行します。ネットワーク待受、リポジトリの自動走査、他のアプリへの設定の自動登録は行いません。クライアントは起動時に指定した作業領域を読み書きできるため、信頼できるクライアントだけを接続してください。
+
+## 操作
+
+| ツール | 引数と結果 |
+| --- | --- |
+| list_projects | 引数なし。プロジェクトID、名前、完了数、総数、メンバー、編集中かどうか、revision を取得 |
+| list_tasks | projectId を指定。タスクID、状態、担当者、協力者、前段ID、日時、見積分、最新の検証結果と履歴を取得 |
+| add_project | projectId と name で登録 |
+| add_task | projectId、taskId、name で登録 |
+| update_task | projectId、taskId に加えて name、assignee、estimate、start、end、predecessors のうち変更する項目を指定 |
+| record_progress | projectId、taskId、entryId、percent、verifiedAt、evidence、remaining で検証履歴を追加 |
+
+更新には直近の読み取りまたは更新結果の `revision` も必要です。プロジェクト・タスク・履歴には呼び出し元で生成した別々のUUIDを使用します。同じ対象には同じIDを再利用します。名前は識別子ではありません。estimate は分、assignee はメンバーID、日時はタイムゾーン付き ISO 8601 を推奨します。日時・担当・見積は null で解除できます。predecessors は同じプロジェクト内の前段タスクID全件で置換します。空配列で全解除、省略で維持します。
+
+### 通信例
+
+```jsonl
+{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"trial","version":"1"}}}
+{"jsonrpc":"2.0","method":"notifications/initialized"}
+{"jsonrpc":"2.0","id":2,"method":"tools/list"}
+{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"list_projects","arguments":{}}}
+```
+
+結果は `result.content[0].text` のJSON文字列です。下の例は架空の検証記録です。各IDと revision を実際の値に置き換え、検証した内容だけを記録します。
+
+```json
+{
+  "name": "record_progress",
+  "arguments": {
+    "revision": "<直前の revision>",
+    "projectId": "<対象プロジェクトのUUID>",
+    "taskId": "<対象タスクのUUID>",
+    "entryId": "<この検証記録のUUID>",
+    "percent": 60,
+    "verifiedAt": "2025-01-15T10:30:00+09:00",
+    "evidence": "試験用ビルドで校正テスト3件が成功",
+    "remaining": "温度変化後に再測定する"
+  }
+}
+```
+
+上記を `tools/call` の params に指定します。検証日時は必ずオフセット付きで過去または現在にします。根拠にコミットID、実行したテスト、結果などを記録します。100%未満では残件が必須です。サーバーは形式を検証します。テストの実行やコミットの存在確認は記録者が行います。進捗率は確認した達成度であり、従来のタスク状態と完了件数は引き続き終了日時などから算出します。
+
+## GUI への反映と競合
+
+- MCP は正式ファイルと編集作業ファイルを検証し、更新結果を `trial.edit.json` にだけ書き込みます。起動中のGUIでは外部更新の確認に「はい」で取り込み、タスクを選択して「検証済み進捗・次の作業」を確認し、「保存」で正式ファイルに反映します。GUIを後から開く場合は編集作業ファイルを復元します。
+- 「はい」は画面の未保存変更とUndo履歴を置き換えます。「いいえ」は画面の内容で編集作業ファイルを置き換えます。「キャンセル」は自動保存を保留します。再度「保存」を選ぶと確認できます。自動マージはありません。
+- `isError: true`、応答切断、競合時は一覧を再取得し、IDと内容を照合します。古い revision を使った更新は拒否されます。反映済みであれば再送不要です。未反映なら最新の revision と元のIDで再試行します。同じID・内容の追加は重複しません。
+- 不正なJSON、必須項目の欠落、未知の項目、参照切れ、循環依存などがあれば更新を止めます。両方のファイルを保全し、保存仕様と照合してください。進捗履歴を維持するため旧版アプリでの再保存は避けてください。

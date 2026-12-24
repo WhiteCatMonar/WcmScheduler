@@ -1,4 +1,4 @@
-﻿namespace MainApplication.Infrastructure
+namespace SchedulerCore.Infrastructure
 {
     /* ---------------------------------------------------------
      * インターフェース定義(JSONシリアライズサービス)

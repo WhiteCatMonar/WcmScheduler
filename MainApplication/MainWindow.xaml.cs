@@ -96,6 +96,9 @@ namespace MainApplication
                             ? ShowSaveAsDialog() : SchedulerVM.Save())))
                         return;
                 }
+                var revision = SchedulerVM.InspectRevision(dialog.FileName);
+                if (revision == null)
+                    return;
                 var restoreEditFile = false;
                 if (SchedulerVM.HasEditFile(dialog.FileName))
                 {
@@ -118,7 +121,7 @@ namespace MainApplication
                     restoreEditFile = result == MessageBoxResult.Yes;
                 }
 
-                if (!SchedulerVM.LoadFromFile(dialog.FileName, restoreEditFile))
+                if (!SchedulerVM.LoadFromFile(dialog.FileName, restoreEditFile, revision))
                 {
                     MessageBox.Show(
                         this,

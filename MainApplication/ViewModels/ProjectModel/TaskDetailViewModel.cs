@@ -1,3 +1,4 @@
+using SchedulerCore.Domain;
 using MainApplication.ViewModels.Actions;
 using MainApplication.ViewModels.Core;
 using MainApplication.ViewModels.Service;
@@ -17,6 +18,10 @@ namespace MainApplication.ViewModels.ProjectModel
     /// </summary>
     public class TaskDetailViewModel : ViewModelBase
     {
+        public List<SchedulerCore.Models.SaveData.ProgressEntry>? ProgressHistory { get; internal set; }
+        public IEnumerable<SchedulerCore.Models.SaveData.ProgressEntry> ProgressNewestFirst =>
+            (ProgressHistory ?? []).OrderByDescending(entry => entry.VerifiedAt);
+
         /* ---------------------------------------------------------
          * フィールド
          * --------------------------------------------------------- */

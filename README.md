@@ -4,6 +4,17 @@
 
 ノードベースのスケジュール管理ツールです
 
+## ビルドと使い方
+
+Windows と .NET 10 SDK で `dotnet build WcmScheduler.sln` を実行し、`dotnet run --project MainApplication` で起動します。
+`dotnet run --project RegressionTests` で架空データを使った回帰テストを実行できます。
+
+- [ローカル MCP の接続・進捗記録・競合時の操作](documentation/mcp.md)
+- [設計、検証範囲、残件](documentation/architecture.md)
+
+`SchedulerCore` に予定計算、依存関係、保存モデル、JSON処理、ファイルの更新処理をまとめています。
+`MainApplication` は WPF 画面、`SchedulerMcp` は標準入出力を使うローカル MCP サーバーです。
+
 ## MainApplicationフォルダの構造
 
 ```plaintext
@@ -13,9 +24,7 @@
 │
 ├── 📂 Infrastructure
 │   ├── 📄 FileService.cs                              # ファイル読込・保存
-│   ├── 📄 IFileService.cs                             # ファイル読込・保存のインターフェース
-│   ├── 📄 IJsonSerializerService.cs                   # JSONシリアライザのインターフェース
-│   └── 📄 JsonSerializerService.cs                    # JSONシリアライズ/デシリアライズ
+│   └── 📄 IFileService.cs                             # ファイル読込・保存のインターフェース
 │
 ├── 📂 Mappers
 │   ├── 📄 ConnectionMapper.cs                         # 接続線情報のViewModel⇔Model相互変換
@@ -23,19 +32,6 @@
 │   └── 📄 NodeMapper.cs                               # ノード情報のViewModel⇔Model相互変換
 │
 ├── 📂 Models
-│   ├── 📂 SaveData                                    # 保存するデータのモデル
-│   │   ├── 📄 ConnectionDataModel.cs                  # 接続線管理用情報
-│   │   ├── 📄 MemberDataModel.cs                      # チームメンバー保存情報
-│   │   ├── 📄 MemberWorkTimeDataModel.cs              # メンバーの日付別作業可能時間保存情報
-│   │   ├── 📄 NodeDataModel.cs                        # ノード管理用情報
-│   │   ├── 📄 NodeDetailsDataModel.cs                 # ノードごとの詳細情報
-│   │   ├── 📄 PortDataModel.cs                        # ノード内ポート管理用情報
-│   │   ├── 📄 PositionDataModel.cs                    # 座標管理用情報
-│   │   ├── 📄 ProjectDataModel.cs                     # プロジェクト単位の保存情報
-│   │   ├── 📄 ProjectMemberInfoDataModel.cs           # プロジェクト内メンバー情報
-│   │   ├── 📄 RootSaveDataModel.cs                    # 保存するデータのルート情報
-│   │   ├── 📄 SuspensionPeriodDataModel.cs            # タスク中断期間の保存情報
-│   │   └── 📄 TaskEditorDataModel.cs                  # タスク編集機能についての情報
 │   └── 📂 Settings                                    # 設定関連のモデル
 │       ├── 📄 AppSettingsModel.cs                     # アプリケーション設定情報
 │       └── 📄 ThemeSettingModel.cs                    # テーマ設定情報
@@ -77,7 +73,6 @@
 │   ├── 📂 ProjectModel                                # プロジェクト共通の状態管理
 │   │   ├── 📄 ProjectViewModel.cs                     # 1つのプロジェクト全体の管理
 │   │   ├── 📄 TaskDetailViewModel.cs                  # タスク詳細情報(編集可能プロパティ)
-│   │   ├── 📄 SuspensionPeriodRange.cs                # 中断期間の正規化済み範囲
 │   │   └── 📄 SuspensionPeriodViewModel.cs            # タスク中断期間の状態・編集ロジック
 │   │
 │   ├── 📂 DependencyEditorModel                       # 依存関係編集面のViewModel

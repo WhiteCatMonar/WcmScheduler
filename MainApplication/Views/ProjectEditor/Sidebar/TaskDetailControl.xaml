@@ -141,6 +141,34 @@
                 </TextBlock>
             </StackPanel>
         </DockPanel>
+        <Expander Header="検証済み進捗・次の作業" IsExpanded="True" Margin="0,3,0,8">
+            <ItemsControl ItemsSource="{Binding Detail.ProgressNewestFirst}">
+                <ItemsControl.Style>
+                    <Style TargetType="ItemsControl">
+                        <Style.Triggers>
+                            <Trigger Property="HasItems" Value="False">
+                                <Setter Property="Template">
+                                    <Setter.Value>
+                                        <ControlTemplate TargetType="ItemsControl">
+                                            <TextBlock Text="記録なし。MCP の record_progress で検証結果を追加できます。" TextWrapping="Wrap" Opacity="0.75"/>
+                                        </ControlTemplate>
+                                    </Setter.Value>
+                                </Setter>
+                            </Trigger>
+                        </Style.Triggers>
+                    </Style>
+                </ItemsControl.Style>
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                        <StackPanel Margin="6,4,0,6">
+                            <TextBlock FontWeight="Bold"><Run Text="{Binding Percent, Mode=OneWay}"/>%　<Run Text="{Binding VerifiedAt, Mode=OneWay, StringFormat=yyyy/MM/dd HH:mm zzz}"/></TextBlock>
+                            <TextBlock Text="{Binding Evidence, StringFormat='根拠　{0}'}" TextWrapping="Wrap"/>
+                            <TextBlock Text="{Binding Remaining, StringFormat='残件　{0}'}" TextWrapping="Wrap"/>
+                        </StackPanel>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </Expander>
         <DockPanel LastChildFill="True">
             <TextBlock DockPanel.Dock="Left"
                        Text="{Binding Detail, Converter={StaticResource DisplayNameConverter}, ConverterParameter=Comment}"

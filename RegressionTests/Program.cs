@@ -3,7 +3,7 @@ using MainApplication.ViewModels;
 using MainApplication.ViewModels.TeamModel;
 using MainApplication.ViewModels.GanttChartModel;
 
-internal static class Program
+internal static partial class Program
 {
     static void Check(bool condition, string name)
     {
@@ -49,7 +49,7 @@ internal static class Program
             a.Detail.SuspensionPeriods.Add(a.Detail.CreateSuspensionPeriod(start.AddMinutes(offset), start.AddMinutes(offset + 30)));
         var calendar = new Calendar(start, p.ProjectId);
         List<GanttTaskItemViewModel> Tasks() => new GanttChartService().CreateProjectTasks(
-            editor, p.ProjectId, calendar, DateOnly.FromDateTime(start), 50, 20, [], new(() => {}));
+            editor, p.ProjectId, calendar, 50, 20, [], new(() => {})).Tasks;
         var tasks = Tasks();
         var end = start.AddDays(3).AddMinutes(60);
         Check(tasks[0].EndDateTime == end && tasks[0].Suspensions.Count == 1, "daily limit, merged pauses and skipped days");
@@ -89,6 +89,9 @@ internal static class Program
                   File.ReadAllText(Path.Combine(folder.FullName, "fixture.backup.json")).Contains("Fixture-A"),
                   "keep local and retain backup");
             Check(!app.SaveAs(Path.Combine(path, "fail.json")) && app.CurrentFilePath == path, "failed save as");
+            decision = true;
+            BoundaryTests(folder.FullName);
+            McpTests(path, app);
         }
         finally
         {

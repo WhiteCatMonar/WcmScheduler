@@ -5,6 +5,12 @@ VisualStudioVersion = 18.1.11312.151
 MinimumVisualStudioVersion = 10.0.40219.1
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MainApplication", "MainApplication\MainApplication.csproj", "{65314750-2045-4992-A943-F0D9EC8FC90A}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SchedulerMcp", "SchedulerMcp\SchedulerMcp.csproj", "{C61F47EA-DC78-4EA7-AB9E-559FB15EDFD7}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "RegressionTests", "RegressionTests\RegressionTests.csproj", "{9779C086-B7BE-498A-A568-4517B3D5C47A}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SchedulerCore", "SchedulerCore\SchedulerCore.csproj", "{30658953-E60F-429A-A59B-336BA7129424}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -15,6 +21,18 @@ Global
 		{65314750-2045-4992-A943-F0D9EC8FC90A}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{65314750-2045-4992-A943-F0D9EC8FC90A}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{65314750-2045-4992-A943-F0D9EC8FC90A}.Release|Any CPU.Build.0 = Release|Any CPU
+		{C61F47EA-DC78-4EA7-AB9E-559FB15EDFD7}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{C61F47EA-DC78-4EA7-AB9E-559FB15EDFD7}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{C61F47EA-DC78-4EA7-AB9E-559FB15EDFD7}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{C61F47EA-DC78-4EA7-AB9E-559FB15EDFD7}.Release|Any CPU.Build.0 = Release|Any CPU
+		{9779C086-B7BE-498A-A568-4517B3D5C47A}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{9779C086-B7BE-498A-A568-4517B3D5C47A}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{9779C086-B7BE-498A-A568-4517B3D5C47A}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{9779C086-B7BE-498A-A568-4517B3D5C47A}.Release|Any CPU.Build.0 = Release|Any CPU
+		{30658953-E60F-429A-A59B-336BA7129424}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{30658953-E60F-429A-A59B-336BA7129424}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{30658953-E60F-429A-A59B-336BA7129424}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{30658953-E60F-429A-A59B-336BA7129424}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE

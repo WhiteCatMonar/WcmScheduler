@@ -27,6 +27,7 @@ namespace MainApplication.ViewModels.Actions
 
         private readonly ObservableCollection<ConnectionViewModel> _connections;
         private readonly ConnectionViewModel _connection;
+        private readonly int _index;
 
         /* ---------------------------------------------------------
          * コンストラクタ
@@ -40,6 +41,7 @@ namespace MainApplication.ViewModels.Actions
         {
             _connections = connections;
             _connection = connection;
+            _index = connections.IndexOf(connection);
         }
 
         /* ---------------------------------------------------------
@@ -51,7 +53,7 @@ namespace MainApplication.ViewModels.Actions
         /// </summary>
         public void Undo()
         {
-            _connections.Add(_connection);
+            _connections.Insert(_index, _connection);
         }
 
         /* ---------------------------------------------------------

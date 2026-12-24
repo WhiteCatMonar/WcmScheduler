@@ -8,5 +8,6 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../MainApplication/MainApplication.csproj" />
+    <ProjectReference Include="../SchedulerMcp/SchedulerMcp.csproj" ReferenceOutputAssembly="false" />
   </ItemGroup>
 </Project>

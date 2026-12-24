@@ -1,5 +1,5 @@
 using MainApplication.Mappers;
-using MainApplication.Models.SaveData;
+using SchedulerCore.Models.SaveData;
 using MainApplication.ViewModels.Core;
 using MainApplication.ViewModels.ProjectModel;
 using MainApplication.ViewModels.Service;
@@ -328,22 +328,8 @@ namespace MainApplication.ViewModels.DependencyEditorModel
         {
             var now = DateTime.Now;
 
-            if (node.Detail.EndDateTime != null && node.Detail.EndDateTime <= now)
-            {
-                return TaskNodeViewModel.TaskStatus.Done;
-            }
-
-            if (IsInSuspensionPeriod(node, now) || GetUpstreamNodes(node).Any(upstream => !IsDone(upstream, now)))
-            {
-                return TaskNodeViewModel.TaskStatus.Pending;
-            }
-
-            if (node.Detail.StartDateTime != null && node.Detail.StartDateTime <= now)
-            {
-                return TaskNodeViewModel.TaskStatus.InProgress;
-            }
-
-            return TaskNodeViewModel.TaskStatus.Ready;
+            return (TaskNodeViewModel.TaskStatus)SchedulerCore.Domain.TaskStateRules.Evaluate(node.Detail.StartDateTime, node.Detail.EndDateTime, now,
+                () => IsInSuspensionPeriod(node, now) || GetUpstreamNodes(node).Any(upstream => !IsDone(upstream, now)));
         }
 
         /// <summary>
@@ -450,6 +436,8 @@ namespace MainApplication.ViewModels.DependencyEditorModel
             {
                 foreach (TaskNodeViewModel node in e.OldItems)
                 {
+                    if (Nodes.SelectedNode == node)
+                        Nodes.UnselectNode();
                     NodePorts.Remove(node);
                     UnregisterNodeForStatusRefresh(node);
                 }
@@ -733,37 +721,18 @@ namespace MainApplication.ViewModels.DependencyEditorModel
                 return; /* 自己接続禁止 */
             }
 
-            /* NodePortsを使って所属ノードを逆引き */
-            var fromNode = NodePorts.FirstOrDefault(kv => kv.Value.Contains(fromPort)).Key;
-            var toNode = NodePorts.FirstOrDefault(kv => kv.Value.Contains(toPort)).Key;
-
-            if ((fromNode == null) || (toNode == null))
-            {
-                return; /* 辞書に登録されていない */
-            }
-
             if (fromPort.Type != PortViewModel.PortType.Output ||
-                Connections.Connections.Any(line => line.FromPort == fromPort && line.ToPort == toPort))
-            {
+                FindNodeByPort(fromPort) is not { } fromNode ||
+                FindNodeByPort(toPort) is not { } toNode)
                 return;
-            }
 
-            // 接続先から接続元に戻れる場合は循環になる。
-            var pending = new Stack<TaskNodeViewModel>();
-            var seen = new HashSet<TaskNodeViewModel>();
-            pending.Push(toNode);
-            while (pending.TryPop(out var current))
-            {
-                if (current == fromNode)
-                    return;
-                if (!seen.Add(current))
-                    continue;
-                foreach (var line in current.OutputPorts.SelectMany(port => port.ConnectedConnections))
-                {
-                    if (FindNodeByPort(line.ToPort) is { } next)
-                        pending.Push(next);
-                }
-            }
+            var owners = NodePorts.SelectMany(pair => pair.Value.Select(port => (port, pair.Key)))
+                .ToDictionary(item => item.port, item => item.Key);
+            var incoming = Connections.Connections.ToLookup(c => owners[c.ToPort], c => owners[c.FromPort]);
+            var order = SchedulerCore.Domain.DependencyGraph.TryOrder(Nodes.Nodes,
+                node => node == toNode ? incoming[node].Append(fromNode) : incoming[node]);
+            if (order == null)
+                return;
 
             /* リクエストOK: 接続線作成 */
             Connections.CreateConnection(fromPort, toPort);
@@ -894,8 +863,10 @@ namespace MainApplication.ViewModels.DependencyEditorModel
         /// </summary>
         public void LoadFromTaskEditorDataModel(TaskEditorDataModel data)
         {
-            Nodes.Nodes.Clear();
-            Connections.Connections.Clear();
+            while (Connections.Connections.Count > 0)
+                Connections.Connections.RemoveAt(Connections.Connections.Count - 1);
+            while (Nodes.Nodes.Count > 0)
+                Nodes.Nodes.RemoveAt(Nodes.Nodes.Count - 1);
             NodePorts.Clear();
             DependencyEditorMapper.LoadInto(data, this);
 
@@ -932,7 +903,7 @@ namespace MainApplication.ViewModels.DependencyEditorModel
         /// </summary>
         public DependencyEditorViewModel()
         {
-            Nodes = new TaskNodeCollectionViewModel(UndoRedo, DateTimeEditor, this);
+            Nodes = new TaskNodeCollectionViewModel(UndoRedo, this);
             Connections = new ConnectionCollectionViewModel(UndoRedo, this);
             Grid = new GridManager();
             _statusTimer = new DispatcherTimer
