@@ -8,6 +8,7 @@ internal static partial class Program
 {
     static void ServiceTests()
     {
+        IdentityTests();
         var root = new RootSaveDataModel();
         var project = Guid.NewGuid();
         ProjectChanges.AddProject(root, project, "Fixture");

@@ -7,18 +7,10 @@ public static class WorkspaceValidator
 {
     public static void Validate(RootSaveDataModel root)
     {
-        var ids = new HashSet<Guid>();
-        void Register(Guid id)
-        {
-            if (id == Guid.Empty || !ids.Add(id))
-                throw new InvalidDataException("Missing or duplicate ID: " + id);
-        }
+        ValidateIdentities(root);
         var members = root.Members.Select(m => m.MemberId).ToHashSet();
-        foreach (var member in root.Members)
-            Register(member.MemberId);
         foreach (var project in root.Projects)
         {
-            Register(project.ProjectId);
             foreach (var info in project.MemberInfo)
                 if (!members.Contains(info.MemberId) || info.ParticipationEndDate < info.ParticipationStartDate ||
                     info.WorkTimes.Any(w => w.WorkTimeMinutes < 0))
@@ -27,7 +19,6 @@ public static class WorkspaceValidator
             var editor = project.TaskEditor;
             foreach (var node in editor.Nodes)
             {
-                Register(Guid.Parse(node.Id));
                 var detail = node.Details;
                 ValidateTask(detail.StartDateTime, detail.EndDateTime, detail.WorkEstimateMinutes,
                     detail.AssigneeMemberId, members);
@@ -37,16 +28,41 @@ public static class WorkspaceValidator
                     throw new InvalidDataException("Invalid task details");
                 foreach (var entry in detail.ProgressHistory ?? [])
                 {
-                    Register(entry.Id);
                     ValidateEntry(entry);
                 }
+            }
+            Dependencies(editor.Nodes, editor.Connections);
+        }
+    }
+
+    // Existing IDs and proposed additions must share a single workspace-wide namespace.
+    internal static void ValidateIdentities(RootSaveDataModel root, params Guid[] additions)
+    {
+        var ids = new HashSet<Guid>();
+        void Register(Guid id)
+        {
+            if (id == Guid.Empty || !ids.Add(id))
+                throw new InvalidDataException("Missing or duplicate ID: " + id);
+        }
+
+        foreach (var member in root.Members)
+            Register(member.MemberId);
+        foreach (var project in root.Projects)
+        {
+            Register(project.ProjectId);
+            foreach (var node in project.TaskEditor.Nodes)
+            {
+                Register(Guid.Parse(node.Id));
+                foreach (var entry in node.Details.ProgressHistory ?? [])
+                    Register(entry.Id);
                 foreach (var port in node.Ports)
                     Register(Guid.Parse(port.Id));
             }
-            foreach (var line in editor.Connections)
+            foreach (var line in project.TaskEditor.Connections)
                 Register(Guid.Parse(line.Id));
-            Dependencies(editor.Nodes, editor.Connections);
         }
+        foreach (var id in additions)
+            Register(id);
     }
 
     internal static void ValidateEntry(ProgressEntry entry)

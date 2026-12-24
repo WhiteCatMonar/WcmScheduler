@@ -9,7 +9,10 @@ public static class ProjectChanges
     {
         var existing = root.Projects.SingleOrDefault(p => p.ProjectId == id);
         if (existing == null)
+        {
+            WorkspaceValidator.ValidateIdentities(root, id);
             root.Projects.Add(new() { ProjectId = id, ProjectName = title });
+        }
         else if (existing.ProjectName != title)
             throw new InvalidOperationException("Project ID already used");
     }
@@ -23,7 +26,9 @@ public static class ProjectChanges
             if (node.Details.TaskName != title) throw new InvalidOperationException("Task ID already used");
             return;
         }
-        editor.Nodes.Add(CreateTask(id, title, editor.Nodes.Count));
+        var candidate = CreateTask(id, title, editor.Nodes.Count);
+        WorkspaceValidator.ValidateIdentities(root, [id, .. candidate.Ports.Select(p => Guid.Parse(p.Id))]);
+        editor.Nodes.Add(candidate);
     }
 
     public static NodeDataModel CreateTask(Guid id, string title, int index)

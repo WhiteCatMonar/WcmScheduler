@@ -143,6 +143,7 @@ namespace MainApplication.ViewModels
         /// 表示中のタブ一覧
         /// </summary>
         public ObservableCollection<object> Tabs { get; }
+        public ProgressOverviewViewModel Overview { get; }
 
         private object? _selectedTab;
 
@@ -159,6 +160,8 @@ namespace MainApplication.ViewModels
                     value,
                     chain: () =>
                     {
+                        if (SelectedTab is TabInfo { Content: ProgressOverviewViewModel overview })
+                            overview.Refresh();
                         StatusBar.ResetToIdle();
                         UpdateStatusBarState();
                     }
@@ -185,7 +188,7 @@ namespace MainApplication.ViewModels
             TeamProjects = new TeamProjectsViewModel(teamMembers, specialHolidays, StatusBar);
             TeamSettings = new TeamSettingsViewModel(TeamProjects, teamMembers, specialHolidays);
             TeamProjects.SetMemberAvailabilityProvider(TeamSettings);
-            /* TODO:タブごとの機能追加 */
+            Overview = new ProgressOverviewViewModel(ToRootDataModel, NavigateFromOverview);
 
             /* タブ管理 */
             var teamTab = new TabInfo("チーム内プロジェクト", TeamProjects);
@@ -193,8 +196,8 @@ namespace MainApplication.ViewModels
             Tabs = new ObservableCollection<object>
             {
                 teamTab,
-                teamSettingsTab
-                /* TODO:タブごとの機能追加 */
+                teamSettingsTab,
+                new TabInfo("進捗一覧", Overview)
             };
 
             SelectedTab = teamTab;
@@ -226,6 +229,17 @@ namespace MainApplication.ViewModels
             };
             _dirtyRefreshTimer.Tick += (sender, args) => RefreshDirtyStateAndAutoSave();
             _dirtyRefreshTimer.Start();
+        }
+
+        private void NavigateFromOverview(Guid projectId, Guid? taskId)
+        {
+            var project = TeamProjects.Projects.FirstOrDefault(p => p.ProjectId == projectId);
+            if (project == null) return;
+            SelectedTab = Tabs[0];
+            TeamProjects.SelectedTab = TeamProjects.Tabs.Single(tab => tab.Content == project);
+            if (taskId != null && project.DependencyEditor.Nodes.Nodes.FirstOrDefault(n => n.NodeGuid == taskId) is { } node)
+                project.ShowTaskInDependencyEditor(node);
+            UpdateStatusBarState();
         }
 
         /// <summary>
@@ -334,11 +348,15 @@ namespace MainApplication.ViewModels
 
             foreach (var project in TeamProjects.Projects)
                 project.DependencyEditor.StopStatusTimer();
+            var keepOverview = SelectedTab is TabInfo { Content: ProgressOverviewViewModel };
             TeamProjects = projects;
             TeamSettings = settings;
             Tabs[0] = new TabInfo("チーム内プロジェクト", projects);
             Tabs[1] = new TabInfo("チーム設定", settings);
-            SelectedTab = Tabs[0];
+            if (keepOverview)
+                Overview.Refresh();
+            else
+                SelectedTab = Tabs[0];
             OnPropertyChangedA(nameof(TeamProjects));
             OnPropertyChangedA(nameof(TeamSettings));
         }

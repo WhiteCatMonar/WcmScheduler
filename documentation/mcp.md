@@ -31,7 +31,7 @@ dotnet run --project RegressionTests -c Release --no-build
 
 | ツール | 引数と結果 |
 | --- | --- |
-| list_projects | 引数なし。プロジェクトID、名前、完了数、総数、メンバー、編集中かどうか、revision を取得 |
+| list_projects | 引数なし。プロジェクト別の状態件数・直近の検証、メンバー、編集中かどうか、revision を取得 |
 | list_tasks | projectId を指定。タスクID、状態、担当者、協力者、前段ID、日時、見積分、最新の検証結果と履歴を取得 |
 | add_project | projectId と name で登録 |
 | add_task | projectId、taskId、name で登録 |
@@ -39,6 +39,12 @@ dotnet run --project RegressionTests -c Release --no-build
 | record_progress | projectId、taskId、entryId、percent、verifiedAt、evidence、remaining で検証履歴を追加 |
 
 更新には直近の読み取りまたは更新結果の `revision` も必要です。プロジェクト・タスク・履歴には呼び出し元で生成した別々のUUIDを使用します。同じ対象には同じIDを再利用します。名前は識別子ではありません。estimate は分、assignee はメンバーID、日時は秒とUTCオフセットを含む ISO 8601（例 `2025-01-15T10:30:00+09:00`）を指定します。日時・担当・見積は null で解除できます。predecessors は同じプロジェクト内の前段タスクID全件で置換します。空配列で全解除、省略で維持します。
+
+### プロジェクト横断の比較
+
+`list_projects` の各要素で、`total`（総数）、`done`（完了）、`inProgress`（進行中）、`pending`（保留）、`ready`（着手可）を比較します。`verifiedTasks` は検証記録のあるタスク数です。`latestVerification` は直近に検証したタスクの `taskId`、`taskName`、`percent`、`verifiedAt`、`remaining` を返します。未記録なら null です。percent はそのタスクの値で、プロジェクト全体の達成率ではありません。
+
+GUIの「進捗一覧」で同じ内容を確認できます。上段でプロジェクトを選ぶと、下段に `list_tasks` に対応する各タスクの状態と検証記録が表示されます。
 
 ### 通信例
 

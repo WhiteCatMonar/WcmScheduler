@@ -102,6 +102,7 @@ internal static partial class Program
             "GUI imports MCP evidence");
         Check(gui.Save() && ProjectStore.Read(File.ReadAllText(path)).Projects[1].TaskEditor.Nodes[0]
             .Details.ProgressHistory!.Single().Remaining == "再測定", "GUI persists evidence");
+        OverviewTests(gui, edit, () => Call("list_projects", new { }), key => Call("list_tasks", new { projectId = key }));
         PresentationTests(path);
         File.WriteAllText(edit, "{}");
         Call("list_projects", new { }, true);
