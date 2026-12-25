@@ -1,3 +1,4 @@
+using SchedulerCore.Models.SaveData;
 using SchedulerCore.Application;
 using SchedulerCore.Infrastructure;
 using System.Text.Json;
@@ -49,7 +50,8 @@ internal sealed class Workspace(string formal)
             case "record_progress":
                 ProjectProgress.Record(root, projectId, Id("taskId"), new(Id("entryId"),
                     fields["percent"].GetInt32(), Text("evidence"), Timestamp(fields["verifiedAt"]),
-                    fields["remaining"].GetString() ?? throw new ArgumentException("Expected remaining text")));
+                    fields["remaining"].GetString() ?? throw new ArgumentException("Expected remaining text"),
+                    ProgressEntry.Mcp));
                 break;
             case "update_task":
                 var update = new TaskUpdate(

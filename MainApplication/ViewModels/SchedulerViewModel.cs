@@ -1,3 +1,5 @@
+using MainApplication.ViewModels.Actions;
+using SchedulerCore.Application;
 using SchedulerCore.Infrastructure;
 using SchedulerCore.Models.SaveData;
 using MainApplication.ViewModels.Core;
@@ -188,7 +190,7 @@ namespace MainApplication.ViewModels
             TeamProjects = new TeamProjectsViewModel(teamMembers, specialHolidays, StatusBar);
             TeamSettings = new TeamSettingsViewModel(TeamProjects, teamMembers, specialHolidays);
             TeamProjects.SetMemberAvailabilityProvider(TeamSettings);
-            Overview = new ProgressOverviewViewModel(ToRootDataModel, NavigateFromOverview);
+            Overview = new ProgressOverviewViewModel(ToRootDataModel, NavigateFromOverview, CreateProgressEditor);
 
             /* タブ管理 */
             var teamTab = new TabInfo("チーム内プロジェクト", TeamProjects);
@@ -229,6 +231,70 @@ namespace MainApplication.ViewModels
             };
             _dirtyRefreshTimer.Tick += (sender, args) => RefreshDirtyStateAndAutoSave();
             _dirtyRefreshTimer.Start();
+        }
+
+        private ProgressEntryEditorViewModel CreateProgressEditor(ProjectSummary summary, TaskSummary task, Action close)
+        {
+            var project = TeamProjects.Projects.Single(p => p.ProjectId == summary.ProjectId);
+            var editor = project.DependencyEditor;
+            var taskId = Guid.Parse(task.TaskId);
+            var node = editor.Nodes.Nodes.Single(n => n.NodeGuid == taskId);
+            var target = $"{summary.Name}  /  {task.Name}  ({taskId.ToString("N")[..8]})";
+
+            string? Reselect()
+            {
+                Overview.Refresh();
+                var latest = Overview.Projects.FirstOrDefault(p => p.ProjectId == summary.ProjectId);
+                if (latest == null) return null;
+                Overview.SelectedProject = latest;
+                var row = Overview.Tasks.FirstOrDefault(t => Guid.Parse(t.Item.TaskId) == taskId);
+                if (row == null) return null;
+                Overview.SelectedTask = row;
+                project = TeamProjects.Projects.Single(p => p.ProjectId == latest.ProjectId);
+                editor = project.DependencyEditor;
+                node = editor.Nodes.Nodes.Single(n => n.NodeGuid == taskId);
+                return $"{latest.Name}  /  {row.Item.Name}  ({taskId.ToString("N")[..8]})";
+            }
+
+            string? Submit(ProgressEntry entry)
+            {
+                if (!CheckExternalChanges())
+                    return "外部更新の確認が必要です。確認後にもう一度追加してください。";
+
+                // Reload replaces the project even if its ID is unchanged.
+                if (!TeamProjects.Projects.Contains(project) || !editor.Nodes.Nodes.Contains(node))
+                {
+                    Overview.Editor?.InvalidateTarget();
+                    return "対象を再確認してください。";
+                }
+
+                try
+                {
+                    var candidate = ToRootDataModel();
+                    var history = ProjectProgress.Record(candidate, project.ProjectId, taskId, entry);
+                    editor.UndoRedo.Execute(new RecordProgressAction(node.Detail, history));
+                    RefreshDirtyState();
+                    return null;
+                }
+                catch (InvalidDataException ex)
+                {
+                    return ex.Message;
+                }
+            }
+
+            return new ProgressEntryEditorViewModel(target, Submit, Reselect, close);
+        }
+
+        // 破棄の確定は読み込み成功時またはウィンドウ終了時まで延期する。
+        public bool PrepareToLeave(Func<string, PendingEntryChoice> ask)
+        {
+            if (Overview.Editor is not { HasInput: true } pending) return true;
+            var choice = ask(pending.Target);
+            if (choice == PendingEntryChoice.Discard) return true;
+            SelectedTab = Tabs.OfType<TabInfo>().Single(tab => tab.Content == Overview);
+            if (choice == PendingEntryChoice.Record)
+                pending.ConfirmCommand.Execute(null);
+            return Overview.Editor == null;
         }
 
         private void NavigateFromOverview(Guid projectId, Guid? taskId)
@@ -276,8 +342,11 @@ namespace MainApplication.ViewModels
         /// <param name="path">読み込み対象の正式保存ファイルパス。</param>
         /// <param name="restoreEditFile">既存の編集作業ファイルを復元するかどうか。</param>
         /// <returns>読み込みに成功した場合はtrue。</returns>
-        public bool LoadFromFile(string path, bool restoreEditFile = false, string? expectedDraftRevision = null)
+        public bool LoadFromFile(string path, bool restoreEditFile = false, string? expectedDraftRevision = null,
+            ProgressEntryEditorViewModel? discardOnSuccess = null)
         {
+            if (Overview.Editor is { HasInput: true } pending && pending != discardOnSuccess)
+                return false;
             if (string.IsNullOrEmpty(path))
             {
                 return false;
@@ -315,6 +384,7 @@ namespace MainApplication.ViewModels
                 OnPropertyChangedA(nameof(CurrentEditFilePath));
                 RefreshDirtyState();
                 UpdateStatusBarState();
+                Overview.Editor?.CancelCommand.Execute(null);
                 return true;
             }
             catch (Exception ex)
@@ -618,6 +688,7 @@ namespace MainApplication.ViewModels
                 {
                     var root = ProjectStore.Read(disk);
                     ApplyRootDataModel(root, () => { });
+                    Overview.Editor?.InvalidateTarget();
                     _lastAutoSavedSnapshotJson = CreateCurrentSnapshot();
                     RefreshDirtyState();
                 }

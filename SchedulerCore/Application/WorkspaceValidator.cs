@@ -67,9 +67,9 @@ public static class WorkspaceValidator
 
     internal static void ValidateEntry(ProgressEntry entry)
     {
-        if (entry.Percent is < 0 or > 100 || string.IsNullOrWhiteSpace(entry.Evidence) ||
-            entry.VerifiedAt == default || entry.VerifiedAt > DateTimeOffset.UtcNow ||
-            (entry.Percent < 100 && string.IsNullOrWhiteSpace(entry.Remaining)))
+        if (entry.Source is not (null or ProgressEntry.Gui or ProgressEntry.Mcp) ||
+            ProgressRules.Check(entry.Percent, entry.Evidence, entry.Remaining,
+                entry.VerifiedAt, DateTimeOffset.UtcNow) != ProgressErrors.None)
             throw new InvalidDataException("Invalid progress evidence");
     }
 

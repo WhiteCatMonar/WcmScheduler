@@ -150,7 +150,7 @@
                                 <Setter Property="Template">
                                     <Setter.Value>
                                         <ControlTemplate TargetType="ItemsControl">
-                                            <TextBlock Text="記録なし。MCP の record_progress で検証結果を追加できます。" TextWrapping="Wrap" Opacity="0.75"/>
+                                            <TextBlock Text="「進捗一覧」でタスクを選び、「進捗を記録」から検証結果を追加できます。" TextWrapping="Wrap" Opacity="0.75"/>
                                         </ControlTemplate>
                                     </Setter.Value>
                                 </Setter>
@@ -162,6 +162,7 @@
                     <DataTemplate>
                         <StackPanel Margin="6,4,0,6">
                             <TextBlock FontWeight="Bold"><Run Text="{Binding Percent, Mode=OneWay}"/>%　<Run Text="{Binding VerifiedAt, Mode=OneWay, StringFormat=yyyy/MM/dd HH:mm zzz}"/></TextBlock>
+                            <TextBlock Text="{Binding Source, StringFormat='記録元　{0}', TargetNullValue=記録元　不明}"/>
                             <TextBlock Text="{Binding Evidence, StringFormat='根拠　{0}'}" TextWrapping="Wrap"/>
                             <TextBlock Text="{Binding Remaining, StringFormat='残件　{0}'}" TextWrapping="Wrap"/>
                         </StackPanel>

@@ -69,16 +69,20 @@ public static class ProjectProgress
         return new(projectId, project.ProjectName, tasks, counts.Done, counts.Total);
     }
 
-    public static void Record(RootSaveDataModel root, Guid projectId, Guid taskId, ProgressEntry entry)
+    public static IReadOnlyList<ProgressEntry> Record(RootSaveDataModel root, Guid projectId, Guid taskId, ProgressEntry entry)
     {
         var task = ProjectChanges.Task(ProjectChanges.Editor(root, projectId), taskId).Details;
         WorkspaceValidator.ValidateEntry(entry);
         if (task.ProgressHistory?.SingleOrDefault(e => e.Id == entry.Id) is { } existing)
         {
-            if (existing != entry) throw new InvalidOperationException("Progress ID already used");
-            return;
+            // A pre-source MCP retry must preserve the archived record, including its unknown origin.
+            var retry = existing.Source == null && entry.Source == ProgressEntry.Mcp
+                ? entry with { Source = null } : entry;
+            if (existing != retry) throw new InvalidOperationException("Progress ID already used");
+            return task.ProgressHistory.ToArray();
         }
         WorkspaceValidator.ValidateIdentities(root, entry.Id);
         (task.ProgressHistory ??= []).Add(entry);
+        return task.ProgressHistory.ToArray();
     }
 }

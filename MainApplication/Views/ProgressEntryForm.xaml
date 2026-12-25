@@ -1,0 +1,70 @@
+<UserControl x:Class="MainApplication.Views.ProgressEntryForm"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Background="{DynamicResource WindowBackgroundBrush}"
+             Foreground="{DynamicResource WindowTextBrush}"
+             KeyboardNavigation.TabNavigation="Cycle" PreviewKeyDown="HandleSubmit" Loaded="FocusFirstField">
+    <UserControl.InputBindings>
+        <KeyBinding Key="Escape" Command="{Binding CancelCommand}"/>
+    </UserControl.InputBindings>
+    <UserControl.Resources>
+        <BooleanToVisibilityConverter x:Key="VisibleIf"/>
+        <Style TargetType="TextBox">
+            <Setter Property="Padding" Value="7,5"/>
+            <Setter Property="Background" Value="{DynamicResource SidePanelBackgroundBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource WindowTextBrush}"/>
+            <Setter Property="CaretBrush" Value="{DynamicResource WindowTextBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource GanttChartBorderBrush}"/>
+            <Style.Triggers>
+                <Trigger Property="IsKeyboardFocused" Value="True">
+                    <Setter Property="BorderBrush" Value="{DynamicResource NodeBorderBrush}"/>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+        <Style TargetType="Label">
+            <Setter Property="Padding" Value="0,6,0,4"/>
+            <Setter Property="Foreground" Value="{DynamicResource WindowTextBrush}"/>
+        </Style>
+        <Style x:Key="Issue" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource StatusBarErrorTextBrush}"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+            <Setter Property="Margin" Value="0,3,0,0"/>
+            <Setter Property="AutomationProperties.LiveSetting" Value="Polite"/>
+        </Style>
+    </UserControl.Resources>
+    <DockPanel MaxWidth="620" Margin="16,12">
+        <StackPanel DockPanel.Dock="Bottom" Margin="0,6,0,0">
+            <TextBlock Text="{Binding Error}" Style="{StaticResource Issue}"/>
+            <WrapPanel HorizontalAlignment="Right">
+                <Button Content="対象を再選択" Command="{Binding ReviewCommand}" Padding="10,6" Margin="0,0,8,0"
+                        Visibility="{Binding RequiresReview, Converter={StaticResource VisibleIf}}" TabIndex="4"/>
+                <Button Content="取消" Command="{Binding CancelCommand}" Padding="14,6" ToolTip="Esc" TabIndex="6"/>
+                <Button Content="記録を追加" Command="{Binding ConfirmCommand}" Padding="14,6" Margin="8,0,0,0"
+                        ToolTip="Ctrl+Enter" TabIndex="5" AutomationProperties.AutomationId="ConfirmProgress"/>
+            </WrapPanel>
+        </StackPanel>
+        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
+            <StackPanel Margin="0,0,8,0">
+                <TextBlock Text="進捗を記録" FontSize="18" FontWeight="SemiBold"/>
+                <TextBlock Text="{Binding Target}" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,5,0,8"/>
+                <Label Target="{Binding ElementName=Percent}" Content="達成率（0～100%）"/>
+                <TextBox x:Name="Percent" Text="{Binding Percent, UpdateSourceTrigger=PropertyChanged}"
+                         Width="100" HorizontalAlignment="Left" TabIndex="0"/>
+                <TextBlock Text="{Binding PercentError}" Style="{StaticResource Issue}"/>
+                <Label Target="{Binding ElementName=Evidence}" Content="根拠"/>
+                <TextBox x:Name="Evidence" Text="{Binding Evidence, UpdateSourceTrigger=PropertyChanged}" TabIndex="1"
+                         AcceptsReturn="True" TextWrapping="Wrap" MinLines="2" MaxLines="5" VerticalScrollBarVisibility="Auto"/>
+                <TextBlock Text="{Binding EvidenceError}" Style="{StaticResource Issue}"/>
+                <Label Target="{Binding ElementName=Remaining}" Content="残件（100% のときは省略可）"/>
+                <TextBox x:Name="Remaining" Text="{Binding Remaining, UpdateSourceTrigger=PropertyChanged}" TabIndex="2"
+                         AcceptsReturn="True" TextWrapping="Wrap" MinLines="2" MaxLines="5" VerticalScrollBarVisibility="Auto"/>
+                <TextBlock Text="{Binding RemainingError}" Style="{StaticResource Issue}"/>
+                <Label Target="{Binding ElementName=VerifiedAt}" Content="検証日時"/>
+                <TextBox x:Name="VerifiedAt" Text="{Binding VerifiedAt, UpdateSourceTrigger=PropertyChanged}" TabIndex="3"/>
+                <TextBlock Text="例　2026/12/25 14:30:00 +09:00" Opacity="0.8" TextWrapping="Wrap"/>
+                <TextBlock Text="{Binding VerifiedAtError}" Style="{StaticResource Issue}"/>
+                <TextBlock Text="記録元　GUI" Margin="0,10,0,0"/>
+            </StackPanel>
+        </ScrollViewer>
+    </DockPanel>
+</UserControl>

@@ -13,9 +13,28 @@ public sealed class ProgressOverviewViewModel : ViewModelBase
     private ProjectSummary? selectedProject;
     private OverviewTask? selectedTask;
 
-    public ProgressOverviewViewModel(Func<RootSaveDataModel> snapshot, Action<Guid, Guid?> navigate)
+    private ProgressEntryEditorViewModel? editor;
+    public ProgressEntryEditorViewModel? Editor
+    {
+        get => editor;
+        private set => SetProperty(ref editor, value, [nameof(IsBrowsing)]);
+    }
+    public bool IsBrowsing => Editor == null;
+    public ICommand BeginEntryCommand { get; }
+
+    public ProgressOverviewViewModel(Func<RootSaveDataModel> snapshot, Action<Guid, Guid?> navigate,
+        Func<ProjectSummary, TaskSummary, Action, ProgressEntryEditorViewModel> createEditor)
     {
         this.snapshot = snapshot;
+        BeginEntryCommand = new RelayCommand(() =>
+        {
+            if (IsBrowsing && SelectedProject is { } project && SelectedTask is { } task)
+                Editor = createEditor(project, task.Item, () =>
+                {
+                    Editor = null;
+                    Refresh();
+                });
+        }, () => IsBrowsing && SelectedTask != null && SelectedProject != null);
         RefreshCommand = new RelayCommand(Refresh);
         OpenProjectCommand = new RelayCommand(() =>
         {

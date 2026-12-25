@@ -272,7 +272,8 @@
               "percent": { "type": "integer", "minimum": 0, "maximum": 100 },
               "verified-at": { "type": "string", "format": "date-time" },
               "evidence": { "type": "string", "minLength": 1 },
-              "remaining": { "type": "string" }
+              "remaining": { "type": "string" },
+              "source": { "enum": ["GUI", "MCP"] }
             }
           }
         },

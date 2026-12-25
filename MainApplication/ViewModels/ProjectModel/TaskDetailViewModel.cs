@@ -1,3 +1,4 @@
+using SchedulerCore.Models.SaveData;
 using SchedulerCore.Domain;
 using MainApplication.ViewModels.Actions;
 using MainApplication.ViewModels.Core;
@@ -18,8 +19,13 @@ namespace MainApplication.ViewModels.ProjectModel
     /// </summary>
     public class TaskDetailViewModel : ViewModelBase
     {
-        public List<SchedulerCore.Models.SaveData.ProgressEntry>? ProgressHistory { get; internal set; }
-        public IEnumerable<SchedulerCore.Models.SaveData.ProgressEntry> ProgressNewestFirst =>
+        private IReadOnlyList<ProgressEntry>? progressHistory;
+        public IReadOnlyList<ProgressEntry>? ProgressHistory
+        {
+            get => progressHistory;
+            internal set => SetProperty(ref progressHistory, value, [nameof(ProgressNewestFirst)]);
+        }
+        public IEnumerable<ProgressEntry> ProgressNewestFirst =>
             (ProgressHistory ?? []).OrderByDescending(entry => entry.VerifiedAt);
 
         /* ---------------------------------------------------------

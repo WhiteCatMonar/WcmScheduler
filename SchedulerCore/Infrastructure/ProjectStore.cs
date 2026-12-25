@@ -59,7 +59,8 @@ public static class ProjectStore
             Modifiers = { info =>
             {
                 foreach (var property in info.Properties)
-                    property.IsRequired = property.Name != "progress-history";
+                    property.IsRequired = property.Name != "progress-history" &&
+                        !(info.Type == typeof(ProgressEntry) && property.Name == "source");
             } }
         }
     };

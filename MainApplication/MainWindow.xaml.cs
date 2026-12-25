@@ -82,7 +82,8 @@ namespace MainApplication
                 Filter = "JSON ファイル (*.json)|*.json"
             };
 
-            if (dialog.ShowDialog() == true)
+            var pending = SchedulerVM.Overview.Editor;
+            if (dialog.ShowDialog() == true && SchedulerVM.PrepareToLeave(AskAboutEntry))
             {
                 var current = SchedulerVM.CheckExternalChanges();
                 if (!current && !ConfirmConflictRecovery())
@@ -122,7 +123,7 @@ namespace MainApplication
                     restoreEditFile = result == MessageBoxResult.Yes;
                 }
 
-                if (!SchedulerVM.LoadFromFile(dialog.FileName, restoreEditFile, revision))
+                if (!SchedulerVM.LoadFromFile(dialog.FileName, restoreEditFile, revision, pending))
                 {
                     MessageBox.Show(
                         this,
@@ -181,6 +182,22 @@ namespace MainApplication
             return false;
         }
 
+        private PendingEntryChoice AskAboutEntry(string target)
+        {
+            return MessageBox.Show(this,
+                $"{target}\n未記録の進捗があります。\n\n" +
+                "「はい」で記録を追加し、通常の保存確認に進みます。\n" +
+                "「いいえ」でファイルの切り替えまたは終了時に入力を破棄します。\n" +
+                "「キャンセル」で入力を続けます。",
+                "進捗の記録", MessageBoxButton.YesNoCancel, MessageBoxImage.Question,
+                MessageBoxResult.Cancel) switch
+            {
+                MessageBoxResult.Yes => PendingEntryChoice.Record,
+                MessageBoxResult.No => PendingEntryChoice.Discard,
+                _ => PendingEntryChoice.ContinueEditing
+            };
+        }
+
         /// <summary>
         /// ウィンドウ終了時に未保存データがある場合は確認する。
         /// </summary>
@@ -188,6 +205,12 @@ namespace MainApplication
         /// <param name="e">終了イベント情報。</param>
         private void MainWindow_Closing(object? sender, CancelEventArgs e)
         {
+            if (!SchedulerVM.PrepareToLeave(AskAboutEntry))
+            {
+                e.Cancel = true;
+                return;
+            }
+
             if (!SchedulerVM.CheckExternalChanges())
             {
                 e.Cancel = !ConfirmConflictRecovery();
