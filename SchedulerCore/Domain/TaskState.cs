@@ -10,7 +10,7 @@ public static class TaskStateRules
         IEnumerable<(DateTime? Start, DateTime? End)> pauses, IEnumerable<DateTime?> predecessorEnds)
     {
         if (end <= now) return TaskState.Done;
-        if (pauses.Any(p => p.Start <= now && now <= p.End) || predecessorEnds.Any(previous => !(previous <= now)))
+        if (pauses.Any(p => p.Start <= now && now < p.End) || predecessorEnds.Any(previous => !(previous <= now)))
             return TaskState.Pending;
         return start <= now ? TaskState.InProgress : TaskState.Ready;
     }

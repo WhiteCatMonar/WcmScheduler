@@ -10,6 +10,7 @@ internal static partial class Program
     {
         IdentityTests();
         DependencyGraphTests();
+        PauseBoundaryTests();
         var root = new RootSaveDataModel();
         var project = Guid.NewGuid();
         ProjectChanges.AddProject(root, project, "Fixture");
@@ -59,6 +60,62 @@ internal static partial class Program
         var reverse = new ScheduleInput(b, null, day.AddMinutes(150), 90, false, [], pauses.Reverse().ToArray(), _ => 480);
         var plan = ScheduleCalculator.Calculate([forward, reverse], day);
         Check(plan[a].End == reverse.End && plan[b].Start == day, "pause order independent in both directions");
+    }
+
+    static void PauseBoundaryTests()
+    {
+        var day = new DateTime(2030, 1, 1);
+        var begin = day.AddHours(1);
+        var resume = day.AddHours(2);
+        var finish = day.AddHours(4);
+        (DateTime? Start, DateTime? End)[] interval = [(begin, resume)];
+
+        TaskState State(DateTime now, IEnumerable<(DateTime? Start, DateTime? End)> ranges,
+            IEnumerable<DateTime?> predecessors) =>
+            TaskStateRules.Evaluate(day, finish, now, ranges, predecessors);
+
+        Check(State(begin.AddTicks(-1), interval, []) == TaskState.InProgress,
+            "pause status just before start");
+        Check(State(begin, interval, []) == TaskState.Pending, "pause status includes start");
+        Check(State(resume.AddTicks(-1), interval, []) == TaskState.Pending,
+            "pause status just before end");
+        Check(State(resume, interval, []) == TaskState.InProgress, "pause status excludes end");
+        Check(State(resume.AddTicks(1), interval, []) == TaskState.InProgress,
+            "pause status after end");
+        Check(State(begin, [(begin, begin)], []) == TaskState.InProgress,
+            "zero-duration pause has no pending instant");
+        Check(State(begin, [(null, resume), (begin, null)], []) == TaskState.InProgress,
+            "incomplete pause excluded");
+        Check(State(resume, [(begin, resume), (resume, finish)], []) == TaskState.Pending,
+            "adjacent pause starts at previous end");
+        Check(State(resume, interval, [resume.AddTicks(1)]) == TaskState.Pending,
+            "unfinished predecessor remains pending at pause end");
+        Check(State(resume, interval, [resume]) == TaskState.InProgress,
+            "completed predecessor no longer blocks at pause end");
+        Check(State(resume, interval, [null]) == TaskState.Pending,
+            "unknown predecessor end remains pending");
+        Check(State(finish, [(begin, finish.AddHours(1))], [finish.AddHours(1)]) == TaskState.Done,
+            "done precedence preserved over pause and predecessor");
+        Check(TaskStateRules.Evaluate(finish, null, resume, interval, []) == TaskState.Ready,
+            "not started status remains ready at pause end");
+
+        var data = new RootSaveDataModel();
+        var project = Guid.NewGuid();
+        var task = Guid.NewGuid();
+        ProjectChanges.AddProject(data, project, "Pause boundary fixture");
+        ProjectChanges.AddTask(data, project, task, "Task");
+        ProjectChanges.UpdateTask(data, project, task, new(Start: new(day), End: new(finish)));
+        var d = data.Projects.Single().TaskEditor.Nodes.Single().Details;
+        d.SuspensionPeriods.Add(new() { StartDateTime = begin, EndDateTime = resume });
+        var before = ProjectProgress.Summary(data, resume.AddTicks(-1)).Projects.Single();
+        var at = ProjectProgress.Summary(data, resume).Projects.Single();
+        var detail = ProjectProgress.Describe(data, project, resume).Tasks.Single();
+        Check(before.Pending == 1 && before.InProgress == 0, "summary pending before pause end");
+        Check(at.Pending == 0 && at.InProgress == 1 && detail.Status == "InProgress",
+            "shared summary and task detail resume at exact end");
+        d.SuspensionPeriods.Add(new() { StartDateTime = resume, EndDateTime = resume });
+        Check(ProjectProgress.Describe(data, project, resume).Tasks.Single().Status == "InProgress",
+            "zero-duration DTO pause does not block shared status");
     }
 
     static void DependencyGraphTests()
