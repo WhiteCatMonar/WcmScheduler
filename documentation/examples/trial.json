@@ -1,0 +1,98 @@
+{
+  "projects": [
+    {
+      "project-id": "11111111-1111-1111-1111-111111111111",
+      "project-name": "架空の観測所A",
+      "task-editor": {
+        "nodes": [
+          {
+            "id": "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+            "type": "TaskNode",
+            "position": {
+              "x": 120,
+              "y": 80
+            },
+            "details": {
+              "task-name": "検査",
+              "person": null,
+              "assignee-member-id": null,
+              "collaborator-member-ids": [],
+              "start-date-time": null,
+              "end-date-time": null,
+              "work-estimate-minutes": 60,
+              "suspension-periods": [],
+              "comment": "",
+              "progress-history": [
+                {
+                  "id": "dddddddd-dddd-dddd-dddd-dddddddddddd",
+                  "percent": 0,
+                  "verified-at": "2024-03-04T01:00:00Z",
+                  "evidence": "架空の検査で未接続を確認",
+                  "remaining": "配線して再試験",
+                  "source": "GUI"
+                }
+              ]
+            },
+            "ports": [
+              {
+                "id": "aaaaaaaa-0001-0000-0000-000000000000",
+                "name": "Input",
+                "type": "Input"
+              },
+              {
+                "id": "aaaaaaaa-0002-0000-0000-000000000000",
+                "name": "Output",
+                "type": "Output"
+              }
+            ]
+          }
+        ],
+        "connections": []
+      },
+      "member-info": []
+    },
+    {
+      "project-id": "22222222-2222-2222-2222-222222222222",
+      "project-name": "架空の観測所B",
+      "task-editor": {
+        "nodes": [
+          {
+            "id": "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb",
+            "type": "TaskNode",
+            "position": {
+              "x": 420,
+              "y": 220
+            },
+            "details": {
+              "task-name": "検査",
+              "person": null,
+              "assignee-member-id": null,
+              "collaborator-member-ids": [],
+              "start-date-time": null,
+              "end-date-time": null,
+              "work-estimate-minutes": 60,
+              "suspension-periods": [],
+              "comment": ""
+            },
+            "ports": [
+              {
+                "id": "bbbbbbbb-0001-0000-0000-000000000000",
+                "name": "Input",
+                "type": "Input"
+              },
+              {
+                "id": "bbbbbbbb-0002-0000-0000-000000000000",
+                "name": "Output",
+                "type": "Output"
+              }
+            ]
+          }
+        ],
+        "connections": []
+      },
+      "member-info": []
+    }
+  ],
+  "members": [],
+  "special-holidays": []
+}

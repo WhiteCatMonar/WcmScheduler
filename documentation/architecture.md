@@ -2,15 +2,29 @@
 
 ## 依存方向
 
-```text
-MainApplication (WPF)                 SchedulerMcp (stdio)
-  View → ViewModel → Mapper             JSON-RPC → Workspace
-                     ↓                       ↓
-                 SchedulerCore (.NET 10)
-    Infrastructure → Application → Domain
-        ↓                 ↓
-              Models/SaveData
+以下の矢印は呼び出し方向です。GUI と MCP の間に直接の依存はありません。
+
+```mermaid
+flowchart TD
+  UI["MainApplication · WPF View"] --> VM["ViewModel / Mapper"]
+  Client["ローカル MCP クライアント"] -->|stdio| Protocol["SchedulerMcp · Program / Protocol"]
+  Protocol --> Tools["Tools · 7ツールの定義"]
+  Protocol --> W["Workspace · 要求と応答の変換"]
+  subgraph SchedulerCore
+    Session["Infrastructure · WorkspaceSession"] --> Tx["WorkspaceTransaction / ProjectStore"]
+    Tx --> App["Application · WorkspaceValidator / ProjectChanges / ProjectProgress / TaskSearch / WorkspaceComparison / ProgressImport"]
+    App --> Domain["Domain · 予定・状態・依存・進捗の規則"]
+    App --> DTO["Models.SaveData"]
+    Tx --> DTO
+  end
+  VM --> App
+  VM --> Tx
+  W --> App
+  W --> Session
+  Tx --> Disk["正式版 / 編集版 / バックアップ"]
 ```
+
+`WorkspaceSession` は Infrastructure に属する MCP 用の要求単位の窓口です。両アダプターは Application のユースケースを直接呼び出します。保存契約は `SchedulerCore.Models.SaveData` にあります。
 
 - Domain はグラフの順序、状態、予定計算を担当します。現在時刻と日別の稼働分は呼び出し側から渡します。予定計算は依存順に一度ずつ行い、中断区間の順序を正規化し、重複・連続する区間を統合して稼働区間から除きます。既存の午前0時起算を維持します。前後36,525日以内に稼働時間が足りない場合は算定不能として後続にも通知します。
 - Application は作業領域の整合性検証、タスク生成と更新、履歴登録、読み取り用データへの変換を担当します。保存DTOはJSONの契約を表し、WPF型を参照しません。
@@ -28,15 +42,21 @@ MainApplication (WPF)                 SchedulerMcp (stdio)
 
 「進捗一覧」タブは開いたとき、更新ボタンを押したとき、一覧表示中に外部更新を採用したときに、現在の画面から読み取り用スナップショットを作成します。時刻を固定して上段と下段を同じ時点で集計します。未保存の画面変更を含むため、MCPと比較する場合は同じ編集作業ファイルに同期してください。
 
-上段には全プロジェクトの状態別件数、検証記録のあるタスク数、直近の検証対象とその達成率・検証日時・残件を表示します。異なるタスクの率は平均しません。検証日時はUTCオフセットを考慮し、同時刻なら保存順で先の記録を採用します。下段は選択したプロジェクトのタスク別の状態・根拠・残件です。「プロジェクトを開く」で対象のタブに移り、「タスクを開く」で対象ノードを選択して表示します。
+上段には全プロジェクトの状態別件数、検証記録のあるタスク数、直近の検証対象とその達成率・検証日時・残件を表示します。異なるタスクの率は平均しません。検証日時はUTCオフセットを考慮し、同時刻なら保存順で先の記録を採用します。下段は選択プロジェクトまたは全プロジェクトのタスク別の状態・根拠・残件です。「プロジェクトを開く」で対象のタブに移り、「タスクを開く」で対象ノードを選択して表示します。
 
 `ProjectProgress.Summary` と `Describe` がMCPと画面に共通の読み取りモデルを返します。回帰テストでは3プロジェクトを作り、別プロセスのMCP応答と全プロジェクト・対象120タスクを照合します。未記録、0%、保留、検証日時と登録順の逆転、対象IDによる移動を含めます。実ウィンドウを操作せず、独立したテストプロセスでWPFコントロールのレイアウトと表示文字列を検査します。
 
 新規IDは保存データの検査と同じ `WorkspaceValidator.ValidateIdentities` で追加前に検査します。同じ対象への同内容の再送を除き、空のIDや他のプロジェクト、タスク、メンバー、ポート、接続、履歴との重複を拒否します。サービスを直接呼ぶ失敗テストで、空の履歴配列の生成を含めて変更が残らないことを検証します。
 
+## 検索と取り込みの境界
+
+- `TaskSearch` は同じ判定日時の `ProjectProgress.Describe` から検索対象を構成します。GUI は一覧更新時の対象を再利用します。MCP は `search_tasks` の各要求で読み直し、2ページ目以降に版と判定日時の指定を求めます。4プロジェクト・1,000タスクの固定例で全10ページのID順と画面の一致を検査します。
+- `WorkspaceComparison` は同期済み編集版・画面・外部版の差分を提示します。競合表示の有無だけで結合可否を判断しません。`ProgressImport.Plan` は既存タスクへの末尾追記だけを候補にし、重複IDの内容・所属・順序を照合します。汎用マージは行いません。
+- 利用者の決定後に画面と両ファイルを再検査します。進捗の取り込みでは候補から新しい画面を準備し、保存値を再現できた場合だけ編集版を書き込み、画面を差し替えます。`WorkspaceNavigation` は同一ファイル内で表示状態を引き継ぎます。旧Undo/Redo履歴はリセットし、未記録フォームは対象の再確認を求めます。
+
 ## MCPの境界
 
-`Program` は起動引数と行単位の標準入出力、`Protocol` はJSON-RPCの応答と接続状態、`Tools` はツール定義、`Workspace` は入力の型変換と共通処理の呼び出しを担当します。プロジェクト一覧とタスク詳細は `ProjectProgress` の型付き結果を使用します。
+`Program` は起動引数と行単位の標準入出力、`Protocol` はJSON-RPCの応答と接続状態、`Tools` はツール定義、`Workspace` は入力の型変換と共通処理の呼び出しを担当します。[7ツールの接続例](mcp.md) を参照してください。プロジェクト一覧とタスク詳細は `ProjectProgress` の型付き結果を使用します。
 
 [ライフサイクル](https://modelcontextprotocol.io/specification/2025-06-18/basic/lifecycle) に沿い、initialize と notifications/initialized の両方が届いてからツールを受け付けます。ping は初期化前にも応答します。[メッセージ仕様](https://modelcontextprotocol.io/specification/2025-06-18/basic) と [JSON-RPC 2.0](https://www.jsonrpc.org/specification) に従い、通知に応答せず、構文エラー、要求構造、未知のメソッド、引数の誤りを区別します。ツールの処理に失敗したときは isError を返します。別プロセスのテストで未知の通知直後のping応答IDまで照合し、入力不備後のファイル不変性も検査します。
 
@@ -52,6 +72,8 @@ MainApplication (WPF)                 SchedulerMcp (stdio)
 | 仕様決定待ち | ガント・チーム | 中断区間の直接編集方法、チーム横断の表示位置、ステータスバーのキュー対象は各仕様の未決事項を参照 |
 
 ## 検証範囲
+
+[実行手順と受入チェックリスト](acceptance.md) で、自動回帰と実画面で確認する操作を分けています。
 
 [接続手順](mcp.md) の RegressionTests は試験に必要な実行ファイルとライブラリだけを空の一時ディレクトリへコピーし、そこで子プロセスを起動します。既存の設定やテーマはコピーしません。試験用テーマの展開先を確認し、子プロセス終了後に一時ディレクトリを削除します。架空データも別の一時ディレクトリに作成し、失敗時は非ゼロで終了します。別プロセスとのstdio通信、WPFメインウィンドウ生成、タスク詳細のレイアウトと表示テキストを検証します。手動確認では別の架空ファイルで追加・接続・削除・Undo・Redo、チーム設定変更、ガント表示、MCP更新の保留と再読込、保存後の再起動を順に確認してください。
 

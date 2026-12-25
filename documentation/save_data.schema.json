@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/WhiteCatMonar/WcmScheduler/documentation/save_data.schema.json",
   "title": "WcmScheduler Save Data",
-  "description": "WcmScheduler save file schema.",
+  "description": "Structure of formal and draft workspace files. The application also checks IDs, references, scheduling constraints and verified progress.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -262,6 +262,7 @@
           }
         },
         "progress-history": {
+          "description": "Optional ordered evidence. Latest means greatest verified-at instant; the first entry wins a tie. Preserve existing entries and append new ones.",
           "type": "array",
           "items": {
             "type": "object",
@@ -270,10 +271,10 @@
             "properties": {
               "id": { "type": "string", "format": "uuid" },
               "percent": { "type": "integer", "minimum": 0, "maximum": 100 },
-              "verified-at": { "type": "string", "format": "date-time" },
-              "evidence": { "type": "string", "minLength": 1 },
-              "remaining": { "type": "string" },
-              "source": { "enum": ["GUI", "MCP"] }
+              "verified-at": { "description": "Verification instant with an explicit UTC offset. Must not be in the future.", "type": "string", "format": "date-time" },
+              "evidence": { "description": "Nonblank verification evidence.", "type": "string", "minLength": 1 },
+              "remaining": { "description": "Required string. Nonblank below 100 percent.", "type": "string" },
+              "source": { "description": "Recording route, not an authenticated identity. Omitted on legacy entries with unknown origin.", "enum": ["GUI", "MCP"] }
             }
           }
         },

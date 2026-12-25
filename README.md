@@ -1,21 +1,34 @@
 # WcmScheduler
 
-## 概要
+タスクをノードでつないで予定をガントチャートで確認し、検証結果を根拠・残件と一緒に記録する Windows アプリです。人は WPF 画面から、AI はローカルの MCP サーバーから同じ作業ファイルを扱えます。GUI 単独でも使えます。
 
-ノードベースのスケジュール管理ツールです
+## 初めて使う
 
-## ビルドと使い方
+Windows と .NET 10 SDK を用意し、リポジトリのルートで PowerShell を開きます。
 
-Windows と .NET 10 SDK で `dotnet build WcmScheduler.sln` を実行し、`dotnet run --project MainApplication` で起動します。
-`dotnet run --project RegressionTests` で架空データを使った回帰テストを実行できます。
+```powershell
+dotnet build WcmScheduler.sln -c Release
+dotnet run --project MainApplication -c Release --no-build
+```
 
-- [ローカル MCP の接続・進捗記録・競合時の操作](documentation/mcp.md)
-- [設計、検証範囲、残件](documentation/architecture.md)
+1. 「チーム内プロジェクト」で「タスク追加」を2回押し、ノードを選んで「準備」「確認」と名付けます。「準備」の出力から「確認」の入力へドラッグします。
+2. 「ファイル」→「名前を付けて保存」で、書き込み可能な新しい場所に `trial.json` を保存します。1ファイルに複数プロジェクトを登録できます。
+3. 「準備」の詳細から「進捗を記録」を開き、達成率、確認した根拠、残件、検証日時を入力して「記録を追加」を押します。100%未満では残件が必要です。
+4. 「進捗一覧」で最新の記録を確認します。「全プロジェクト」をオンにするとプロジェクト横断で検索できます。「ファイル」→「保存」で正式ファイルを更新します。
 
-`SchedulerCore` に予定計算、依存関係、保存モデル、JSON処理、ファイルの更新処理をまとめています。
-`MainApplication` は WPF 画面、`SchedulerMcp` は標準入出力を使うローカル MCP サーバーです。
+**予定上の完了と検証100%は別の指標です。** 未記録と記録済みの0%も区別します。自動保存と MCP の書き込み先は `trial.edit.json` です。競合で迷ったら「保留」を選び、差分を確認してください。
 
-## MainApplicationフォルダの構造
+## 目的別ガイド
+
+- [画面の操作とショートカット](documentation/operation_manual.adoc)
+- [共同編集と外部の進捗だけを取り込む条件](documentation/collaboration.md)
+- [ローカル MCP の設定・7ツール・通信例](documentation/mcp.md)
+- [責務と依存方向](documentation/architecture.md)
+- [クリーンビルド、隔離回帰、実画面の受入チェック](documentation/acceptance.md)
+- [保存データ仕様](documentation/save_data.md) と [JSON Schema](documentation/save_data.schema.json)
+
+<details>
+<summary>MainApplication の主なファイル</summary>
 
 ```plaintext
 📂 MainApplication
@@ -84,7 +97,7 @@ Windows と .NET 10 SDK で `dotnet build WcmScheduler.sln` を実行し、`dotn
 │   │   ├── 📄 LineViewModel.cs                        # 線分の描画情報(接続線の補助)
 │   │   └── 📄 PortViewModel.cs                        # ポート(入出力端子)の状態
 │   │
-│   ├── 📂 GanttChartModel                             # プロジェクトスケジュール面のViewModel
+│   ├── 📂 GanttChartModel                             # プロジェクトスケジュール画面のViewModel
 │   │   ├── 📄 GanttChartService.cs                    # 予定期間算定・表示用データ生成
 │   │   ├── 📄 GanttChartViewModel.cs                  # ガントチャート全体の状態管理
 │   │   ├── 📄 GanttDependencyLineViewModel.cs         # タスク依存関係線の描画情報
@@ -117,6 +130,9 @@ Windows と .NET 10 SDK で `dotnet build WcmScheduler.sln` を実行し、`dotn
 │   │
 │   ├── 📄 ColorPickerViewModel.cs                     # 色編集ダイアログのViewModel(UI入力ロジック)
 │   ├── 📄 DateTimeEditorViewModel.cs                  # 日時編集ダイアログのViewModel(UI入力ロジック)
+│   ├── 📄 ProgressOverviewViewModel.cs               # 進捗一覧と横断検索
+│   ├── 📄 ProgressEntryEditorViewModel.cs            # 検証記録の入力
+│   ├── 📄 WorkspaceNavigation.cs                     # 外部更新後の作業位置の復元
 │   ├── 📄 SchedulerViewModel.cs                       # アプリケーション全体の状態管理
 │   └── 📄 TeamProjectsViewModel.cs                    # チーム内の複数のプロジェクトの管理
 │
@@ -155,6 +171,8 @@ Windows と .NET 10 SDK で `dotnet build WcmScheduler.sln` を実行し、`dotn
 │   ├── 📄 ColorPickerWindow.xaml.cs
 │   ├── 📄 DateTimeEditorWindow.xaml                   # 日時編集ダイアログ(View)
 │   ├── 📄 DateTimeEditorWindow.xaml.cs
+│   ├── 📄 ProgressOverviewView.xaml                  # 進捗一覧
+│   ├── 📄 ExternalUpdateView.xaml                    # 外部更新の差分確認
 │   ├── 📄 ProjectView.xaml                            # プロジェクト単体情報
 │   ├── 📄 ProjectView.xaml.cs
 │   ├── 📄 TeamProjectsView.xaml                       # チーム内プロジェクト情報(複数のプロジェクトの管理用View)
@@ -171,6 +189,8 @@ Windows と .NET 10 SDK で `dotnet build WcmScheduler.sln` を実行し、`dotn
 ├── 📄 MainWindow.xaml                                 # メインウィンドウ
 └── 📄 MainWindow.xaml.cs
 ```
+
+</details>
 
 ## タスクエディタ仕様
 
