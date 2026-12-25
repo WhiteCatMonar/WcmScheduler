@@ -40,18 +40,18 @@ namespace MainApplication
             Closing += MainWindow_Closing;
         }
 
-        private bool? ShowExternalUpdate(ExternalUpdatePreview preview)
+        private ExternalDecision ShowExternalUpdate(ExternalUpdatePreview preview)
         {
             var dialog = new Window
             {
                 Owner = this, WindowStartupLocation = WindowStartupLocation.CenterOwner,
-                Title = "外部更新の確認", Width = 960, Height = 620, MinWidth = 580, MinHeight = 460,
+                Title = "外部更新の確認", Width = 960, Height = 620, MinWidth = 580, MinHeight = 520,
                 Content = new Views.ExternalUpdateView { DataContext = preview }
             };
-            bool? decision = null;
+            var decision = ExternalDecision.Defer;
             preview.Decided += choice =>
             {
-                if (choice == false && MessageBox.Show(dialog,
+                if (choice == ExternalDecision.OverwriteDraft && MessageBox.Show(dialog,
                     "外部の変更はすべて失われます。現在の画面で編集作業ファイルを上書きしますか？",
                     "上書きの確認", MessageBoxButton.YesNo, MessageBoxImage.Warning,
                     MessageBoxResult.No) != MessageBoxResult.Yes) return;

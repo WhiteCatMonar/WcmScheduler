@@ -397,7 +397,7 @@ namespace MainApplication.ViewModels
         /// <summary>
         /// RootSaveDataModelを各ViewModelに適用する。
         /// </summary>
-        private void ApplyRootDataModel(RootSaveDataModel root, Action beforeSwap)
+        private void ApplyRootDataModel(RootSaveDataModel root, Action beforeSwap, string? expectedSnapshot = null)
         {
             var members = new ObservableCollection<TeamMemberViewModel>();
             var holidays = new ObservableCollection<DateOnly>();
@@ -408,6 +408,8 @@ namespace MainApplication.ViewModels
             {
                 settings.LoadFromDataModels(root.Members, root.Projects, root.SpecialHolidays);
                 projects.LoadFromDataModels(root.Projects);
+                if (expectedSnapshot != null && _jsonSerializer.Serialize(Snapshot(projects, settings)) != expectedSnapshot)
+                    throw new InvalidDataException("取り込み後の画面で保存内容を再現できないため、中止しました。");
                 beforeSwap();
             }
             catch
@@ -636,7 +638,7 @@ namespace MainApplication.ViewModels
         private string? _deferredContents;
         private bool _checking;
         public bool RequiresConflictRecovery { get; private set; }
-        public event Func<ExternalUpdatePreview, bool?>? ConfirmExternalReload;
+        public event Func<ExternalUpdatePreview, ExternalDecision>? ConfirmExternalReload;
 
         // 確認ダイアログ中のタイマー再入と、保留中の自動上書きを防ぐ。
         public bool CheckExternalChanges(bool automatic = false)
@@ -677,15 +679,21 @@ namespace MainApplication.ViewModels
                 RefreshDirtyState();
                 // Build the comparison after releasing the read lock. The decision
                 // applies only to these exact screen and disk snapshots.
+                var path = _currentFilePath!;
+                var formal = _formalContents;
+                var accepted = _editContents;
                 var screen = CreateCurrentSnapshot();
                 RootSaveDataModel? external = null;
+                ProgressImportPlan? import = null;
                 ExternalUpdatePreview preview;
                 try
                 {
                     external = ProjectStore.Read(disk);
-                    var baseline = ProjectStore.Read(_editContents ?? _formalContents!);
-                    var changes = WorkspaceComparison.Compare(baseline, ProjectStore.Read(screen), external);
-                    preview = new ExternalUpdatePreview(changes, IsDirty);
+                    var baseline = ProjectStore.Read(accepted ?? formal!);
+                    var local = ProjectStore.Read(screen);
+                    var changes = WorkspaceComparison.Compare(baseline, local, external);
+                    import = ProgressImport.Plan(baseline, local, external);
+                    preview = new ExternalUpdatePreview(changes, IsDirty, import: import);
                 }
                 catch (Exception ex) when (ex is System.Text.Json.JsonException or InvalidDataException or FormatException)
                 {
@@ -693,36 +701,50 @@ namespace MainApplication.ViewModels
                         "未対応の項目または不正なデータのため比較・外部版の採用ができません。 " + ex.Message);
                 }
 
-                var reload = ConfirmExternalReload?.Invoke(preview);
-                if (reload == true && !preview.CanAcceptExternal) return false;
-                using var transaction = new WorkspaceTransaction(_currentFilePath!);
-                if (transaction.Original != _formalContents)
+                var decision = ConfirmExternalReload?.Invoke(preview) ?? ExternalDecision.Defer;
+                if (decision == ExternalDecision.AcceptExternal && !preview.CanAcceptExternal) return false;
+                if (decision == ExternalDecision.ImportProgress && !preview.CanImport) return false;
+                if (path != _currentFilePath || formal != _formalContents || accepted != _editContents)
+                    return false;
+                using var transaction = new WorkspaceTransaction(path);
+                if (transaction.Original != formal)
                 {
                     ReportFormalConflict();
                     return false;
                 }
-                if (reload == null || disk != transaction.Draft || screen != CreateCurrentSnapshot())
+                if (decision == ExternalDecision.Defer || disk != transaction.Draft || screen != CreateCurrentSnapshot())
                     return false;
-                if (reload.Value)
+                if (decision is ExternalDecision.AcceptExternal or ExternalDecision.ImportProgress)
                 {
-                    ApplyRootDataModel(external!, () => { });
+                    if (decision == ExternalDecision.ImportProgress)
+                    {
+                        var candidate = import!.Candidate!;
+                        disk = _jsonSerializer.Serialize(candidate);
+                        // Stage all replacement VMs before committing the draft. A failed
+                        // write leaves the current editor, its input and undo stack alive.
+                        ApplyRootDataModel(candidate, () => transaction.WriteDraft(disk), disk);
+                    }
+                    else
+                        ApplyRootDataModel(external!, transaction.EnsureCurrent);
                     Overview.Editor?.InvalidateTarget();
                     _lastAutoSavedSnapshotJson = CreateCurrentSnapshot();
                     RefreshDirtyState();
                 }
-                else
+                else if (decision == ExternalDecision.OverwriteDraft)
                 {
                     disk = screen;
                     transaction.WriteDraft(disk);
                     _lastAutoSavedSnapshotJson = disk;
                 }
+                else return false;
                 _editContents = disk;
                 _deferredContents = null;
-                return !automatic;
+                // Stop an enclosing save/close operation after replacing its screen.
+                return !automatic && decision != ExternalDecision.ImportProgress;
             }
-            catch (Exception)
+            catch (Exception ex)
             {
-                StatusBar.FailOperation("外部更新を読み込めません。編集作業ファイルを確認してください。");
+                StatusBar.FailOperation("外部更新の反映を中止しました。 " + ex.Message);
                 return false;
             }
             finally
@@ -820,16 +842,18 @@ namespace MainApplication.ViewModels
         /// <summary>
         /// 現在の状態をRootSaveDataModelに変換する。
         /// </summary>
-        private RootSaveDataModel ToRootDataModel()
+        private RootSaveDataModel ToRootDataModel() => Snapshot(TeamProjects, TeamSettings);
+
+        private static RootSaveDataModel Snapshot(TeamProjectsViewModel projects, TeamSettingsViewModel settings)
         {
-            RootSaveDataModel save_data = new()
+            return new RootSaveDataModel()
             {
-                Members = TeamSettings.ToMemberDataModels(),
-                SpecialHolidays = TeamSettings.ToSpecialHolidayDataModels(),
+                Members = settings.ToMemberDataModels(),
+                SpecialHolidays = settings.ToSpecialHolidayDataModels(),
                 Projects =
                 [
                     ..
-                    TeamProjects.Projects.Select(project =>
+                    projects.Projects.Select(project =>
                     {
                         project.DependencyEditor.SaveToTaskEditorDataModel(out var taskEditor);
                         return new ProjectDataModel
@@ -837,13 +861,11 @@ namespace MainApplication.ViewModels
                             ProjectId = project.ProjectId,
                             ProjectName = project.ProjectName,
                             TaskEditor = taskEditor,
-                            MemberInfo = TeamSettings.ToProjectMemberInfoDataModels(project.ProjectId)
+                            MemberInfo = settings.ToProjectMemberInfoDataModels(project.ProjectId)
                         };
                     })
                 ]
             };
-
-            return save_data;
         }
 
 

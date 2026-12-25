@@ -116,11 +116,11 @@ internal static partial class Program
         Check(buttons.All(b => b.ActualWidth > 36 && b.ActualHeight > 15 &&
             b.TranslatePoint(new Point(b.ActualWidth, b.ActualHeight), view).Y <= size.Height),
             "narrow preview keeps actions in bounds");
-        var choices = new List<bool?>();
+        var choices = new List<ExternalDecision>();
         model.Decided += choices.Add;
         foreach (var button in buttons) button.Command.Execute(null);
         Check(buttons.Single(b => b.IsDefault && b.IsCancel).Content.ToString() == "保留" &&
-            choices.SequenceEqual(new bool?[] { false, true, null }), "preview commands request overwrite, accept or default defer");
+            choices.SequenceEqual([ExternalDecision.OverwriteDraft, ExternalDecision.AcceptExternal, ExternalDecision.Defer]), "preview commands request overwrite, accept or default defer");
     }
 
     private static void PreviewDecisionTests(string path)
@@ -132,7 +132,12 @@ internal static partial class Program
         var formal = File.ReadAllText(path);
         string Version(string name) => formal.Replace("Formal", name);
         Func<ExternalUpdatePreview, bool?> decide = _ => true;
-        vm.ConfirmExternalReload += preview => decide(preview);
+        vm.ConfirmExternalReload += preview => decide(preview) switch
+        {
+            true => ExternalDecision.AcceptExternal,
+            false => ExternalDecision.OverwriteDraft,
+            null => ExternalDecision.Defer
+        };
         File.WriteAllText(edit, Version("Accepted"));
         Check(vm.CheckExternalChanges(), "accept first draft as baseline");
         vm.TeamProjects.Projects.Single().ProjectName = "Local";

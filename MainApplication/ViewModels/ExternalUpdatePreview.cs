@@ -6,16 +6,26 @@ using System.Text.Json;
 
 namespace MainApplication.ViewModels;
 
+public enum ExternalDecision { Defer, AcceptExternal, OverwriteDraft, ImportProgress }
+
 public sealed class ExternalUpdatePreview
 {
-    public ExternalUpdatePreview(IReadOnlyList<WorkspaceChange> changes, bool dirty, string? error = null)
+    public ExternalUpdatePreview(IReadOnlyList<WorkspaceChange> changes, bool dirty, string? error = null,
+        ProgressImportPlan? import = null)
     {
+        CanImport = error == null && import?.Candidate != null;
+        ImportSummary = CanImport ? Describe(import!.Targets) :
+            "取り込み不可　" + (import?.Rejection ?? "追記だけの変更か確認できません。");
+        ImportCommand = new RelayCommand(() =>
+        {
+            if (CanImport) Decided?.Invoke(ExternalDecision.ImportProgress);
+        }, () => CanImport);
         AcceptCommand = new RelayCommand(() =>
         {
-            if (CanAcceptExternal) Decided?.Invoke(true);
+            if (CanAcceptExternal) Decided?.Invoke(ExternalDecision.AcceptExternal);
         }, () => CanAcceptExternal);
-        OverwriteCommand = new RelayCommand(() => Decided?.Invoke(false));
-        DeferCommand = new RelayCommand(() => Decided?.Invoke(null));
+        OverwriteCommand = new RelayCommand(() => Decided?.Invoke(ExternalDecision.OverwriteDraft));
+        DeferCommand = new RelayCommand(() => Decided?.Invoke(ExternalDecision.Defer));
         Rows = changes.OrderBy(c => c.Kind).ThenBy(c => c.Field != "progress-history")
             .Select(c => new PreviewRow(c)).ToArray();
         CanAcceptExternal = error == null;
@@ -29,7 +39,23 @@ public sealed class ExternalUpdatePreview
             "画面で上書きすると外部の変更を失います。並び順も選択した版に置き換わります。保留中は自動保存を停止します。";
     }
 
-    public event Action<bool?>? Decided;
+    private static string Describe(IReadOnlyList<ImportTarget> targets)
+    {
+        var lines = targets.Select(t =>
+        {
+            var sources = t.Added.GroupBy(e => e.Source ?? "不明").Select(g => $"{g.Key} {g.Count()}件");
+            var retry = t.Replayed == 0 ? "" : $"　登録済み {t.Replayed}件";
+            return $"{t.ProjectName ?? "無題"} [{t.ProjectId}] / {t.TaskName ?? "無題"} [{t.TaskId}]　" +
+                string.Join("、", sources) + retry;
+        });
+        return $"取り込み {targets.Sum(t => t.Added.Count)}件。編集版のみ更新し、Undo/Redo履歴をリセットします。\n" +
+            string.Join("\n", lines);
+    }
+
+    public string ImportSummary { get; }
+    public bool CanImport { get; }
+    public ICommand ImportCommand { get; }
+    public event Action<ExternalDecision>? Decided;
     public ICommand AcceptCommand { get; }
     public ICommand OverwriteCommand { get; }
     public ICommand DeferCommand { get; }

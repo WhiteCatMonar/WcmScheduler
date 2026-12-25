@@ -25,11 +25,17 @@
         </StackPanel>
         <StackPanel DockPanel.Dock="Bottom">
             <TextBlock Text="{Binding Impact}" TextWrapping="Wrap" Margin="0,12,0,10"/>
+            <ScrollViewer MaxHeight="60" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+                          Margin="0,0,0,6" Focusable="False">
+                <TextBlock Text="{Binding ImportSummary}" TextWrapping="Wrap"/>
+            </ScrollViewer>
             <WrapPanel HorizontalAlignment="Right">
-                <Button Content="画面で上書き…" Command="{Binding OverwriteCommand}" Padding="12,7"/>
+                <Button Content="外部の進捗を取り込む（画面の変更を保持）" Command="{Binding ImportCommand}"
+                        AutomationProperties.AutomationId="ImportProgress" Padding="7,7" Margin="0,0,8,0"/>
+                <Button Content="画面で上書き…" Command="{Binding OverwriteCommand}" Padding="7,7"/>
                 <Button Content="外部版を採用" Command="{Binding AcceptCommand}" IsEnabled="{Binding CanAcceptExternal}"
-                        Margin="8,0" Padding="12,7"/>
-                <Button Content="保留" IsDefault="True" IsCancel="True" Padding="22,7" TabIndex="0"
+                        Margin="8,0" Padding="7,7"/>
+                <Button Content="保留" IsDefault="True" IsCancel="True" Padding="12,7" TabIndex="0"
                         Command="{Binding DeferCommand}"/>
             </WrapPanel>
         </StackPanel>

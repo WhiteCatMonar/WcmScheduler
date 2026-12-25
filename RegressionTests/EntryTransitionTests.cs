@@ -24,7 +24,7 @@ internal static partial class Program
         File.WriteAllText(path, Snapshot(task, "対象"));
         File.WriteAllText(other, Snapshot(task, "別ファイル"));
         var vm = new SchedulerViewModel();
-        vm.ConfirmExternalReload += _ => true;
+        vm.ConfirmExternalReload += _ => ExternalDecision.AcceptExternal;
         Check(vm.LoadFromFile(path), "entry transitions fixture");
         var overview = vm.Overview;
         ProgressEntryEditorViewModel Start()

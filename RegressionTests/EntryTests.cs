@@ -31,7 +31,7 @@ internal static partial class Program
         File.WriteAllText(path, json);
         File.WriteAllText(edit, json);
         var vm = new SchedulerViewModel();
-        vm.ConfirmExternalReload += _ => true;
+        vm.ConfirmExternalReload += _ => ExternalDecision.AcceptExternal;
         Check(!json.Contains("\"source\"") && vm.LoadFromFile(path), "read pre-source JSON");
         var missingEvidence = JsonNode.Parse(json)!;
         var legacyDetail = missingEvidence["projects"]![0]!["task-editor"]!["nodes"]![0]!["details"]!;

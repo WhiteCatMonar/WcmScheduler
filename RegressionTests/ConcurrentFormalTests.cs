@@ -59,7 +59,7 @@ internal static partial class Program
         observed.ConfirmExternalReload += _ =>
         {
             File.WriteAllText(race, newerFormal);
-            return false; // Keep the screen, but the formal base changed during the decision.
+            return ExternalDecision.OverwriteDraft; // Keep the screen, but the formal base changed during the decision.
         };
         Check(!observed.CheckExternalChanges() && File.ReadAllText(raceDraft) == aiDraft &&
             File.ReadAllText(race) == newerFormal &&

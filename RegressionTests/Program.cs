@@ -82,7 +82,7 @@ internal static partial class Program
             Check(loaded.Nodes.Nodes[0].OutputPorts.Single().ConnectedConnections.Count == 1 &&
                   loaded.Nodes.Nodes[0].Detail.AssigneeMemberId == member.MemberId &&
                   loaded.Nodes.Nodes[0].Detail.SuspensionPeriods.Count == 2, "reload links, member, pauses");
-            bool? decision = null;
+            var decision = ExternalDecision.Defer;
             app.ConfirmExternalReload += _ => decision;
             loaded.Nodes.Nodes[0].Detail.TaskName = "Local";
             var external = File.ReadAllText(edit).Replace("Fixture-A", "External");
@@ -90,18 +90,18 @@ internal static partial class Program
             app.RefreshDirtyStateAndAutoSave();
             app.RefreshDirtyStateAndAutoSave();
             Check(File.ReadAllText(edit) == external && app.IsDirty, "defer conflict");
-            decision = true;
+            decision = ExternalDecision.AcceptExternal;
             Check(app.CheckExternalChanges() && app.IsDirty &&
                   app.TeamProjects.Projects.Single().DependencyEditor.Nodes.Nodes[0].Detail.TaskName == "External",
                   "accept external");
             File.WriteAllText(edit, "{");
             Check(!app.CheckExternalChanges() && File.ReadAllText(edit) == "{", "preserve invalid external data");
-            decision = false;
+            decision = ExternalDecision.OverwriteDraft;
             Check(app.Save() && File.ReadAllText(path).Contains("External") &&
                   File.ReadAllText(Path.Combine(folder.FullName, "fixture.backup.json")).Contains("Fixture-A"),
                   "keep local and retain backup");
             Check(!app.SaveAs(Path.Combine(path, "fail.json")) && app.CurrentFilePath == path, "failed save as");
-            decision = true;
+            decision = ExternalDecision.AcceptExternal;
             BoundaryTests(folder.FullName);
             McpTests(path, app, server);
         }

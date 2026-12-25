@@ -106,6 +106,7 @@ internal static partial class Program
         PresentationTests(path);
         PreviewTests(System.IO.Path.GetDirectoryName(path)!);
         EntryTests(path, Call);
+        ProgressImportTests(path, Call);
         EntryTransitionTests(System.IO.Path.GetDirectoryName(path)!);
         File.WriteAllText(edit, "{}");
         Call("list_projects", new { }, true);
