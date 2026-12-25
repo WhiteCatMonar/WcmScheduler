@@ -46,6 +46,7 @@ internal static partial class Program
         }
 
         CheckExistingThemePreserved();
+        CheckGanttNavigation();
 
         vm.SelectedTab = vm.Tabs[2];
         var view = new MainApplication.Views.ProgressOverviewView { DataContext = vm.Overview };
@@ -61,6 +62,98 @@ internal static partial class Program
               texts.Contains("センサー交換"), "WPF overview labels zero, unrecorded and latest remaining work");
     }
 
+    private static void CheckGanttNavigation()
+    {
+        var scheduler = new MainApplication.ViewModels.SchedulerViewModel();
+        var project = scheduler.TeamProjects.Projects.Single();
+        var today = DateTime.Today;
+        for (var index = 0; index < 20; index++)
+        {
+            project.DependencyEditor.Nodes.AddNode();
+            var node = project.DependencyEditor.Nodes.Nodes.Last();
+            node.Detail.TaskName = "架空タスク " + index;
+            node.Detail.StartDateTime = today.AddDays(index - 10);
+            node.Detail.EndDateTime = today.AddDays(index - 9);
+        }
+        var chart = project.GanttChart;
+        chart.Refresh();
+        var view = new MainApplication.Views.ProjectEditor.GanttChart.GanttChartView { DataContext = chart };
+        foreach (var width in new[] { 620.0, 940.0 })
+        {
+            var size = new Size(width, 480);
+            view.Measure(size);
+            view.Arrange(new Rect(size));
+            view.UpdateLayout();
+            var viewport = (Border)view.FindName("ChartBodyViewport");
+            var header = (Border)view.FindName("ChartHeaderViewport");
+            var rows = (Border)view.FindName("TaskRowsViewport");
+            static Rect Bounds(FrameworkElement element, Visual root) =>
+                element.TransformToAncestor(root).TransformBounds(new Rect(element.RenderSize));
+            var buttons = Descendants(view).OfType<Button>().Where(b =>
+                b.Content is string label && (label == "追加" || label == "今日へ")).ToArray();
+            Check(buttons.Length >= 2 && buttons.All(b => Bounds(b, view).Right <= width && b.ActualWidth >= 35),
+                $"Gantt member filter controls fit available width {width}");
+            Check(viewport.ActualWidth >= 200 && viewport.ActualHeight >= 120 &&
+                  Math.Abs(viewport.ActualWidth - header.ActualWidth) <= 1 &&
+                  Math.Abs(viewport.ActualHeight - rows.ActualHeight) <= 1,
+                $"Gantt aligned scroll viewports width {width}");
+        }
+        var horizontal = (System.Windows.Controls.Primitives.ScrollBar?)view.FindName("HorizontalChartScrollBar");
+        var vertical = (System.Windows.Controls.Primitives.ScrollBar?)view.FindName("VerticalChartScrollBar");
+        Check(horizontal != null && vertical != null && horizontal.Focusable && vertical.Focusable &&
+              horizontal.IsEnabled && vertical.IsEnabled,
+            "Gantt exposes independently focusable scroll controls");
+        horizontal!.SetCurrentValue(System.Windows.Controls.Primitives.RangeBase.ValueProperty, 90.0);
+        vertical!.SetCurrentValue(System.Windows.Controls.Primitives.RangeBase.ValueProperty, 96.0);
+        Check(chart.HorizontalOffset == 90 && chart.VerticalOffset == 96 &&
+              chart.ChartTranslateX == -90 && chart.ChartTranslateY == -96,
+            "Gantt scroll controls update the shared viewport offsets");
+        var todayButton = (Button)view.FindName("ScrollToTodayButton");
+        Check(todayButton.IsTabStop && todayButton.Command.CanExecute(null), "Gantt today action is keyboard accessible");
+        todayButton.Command.Execute(null);
+        Check(chart.HorizontalOffset == Math.Min(chart.TodayHorizontalOffset, chart.MaxHorizontalOffset) &&
+              chart.VerticalOffset == 96, "Gantt today action preserves vertical position");
+        Check(horizontal.Value == chart.HorizontalOffset && vertical.Value == chart.VerticalOffset,
+            "Gantt shared viewport offsets update both scroll controls");
+        var headerCanvas = (Canvas)((Border)view.FindName("ChartHeaderViewport")).Child;
+        var bodyCanvas = (Canvas)((Border)view.FindName("ChartBodyViewport")).Child;
+        var rowsCanvas = (Canvas)((Border)view.FindName("TaskRowsViewport")).Child;
+        Check(((TranslateTransform)headerCanvas.RenderTransform).X == -chart.HorizontalOffset &&
+              ((TranslateTransform)bodyCanvas.RenderTransform).X == -chart.HorizontalOffset &&
+              ((TranslateTransform)bodyCanvas.RenderTransform).Y == -96 &&
+              ((TranslateTransform)rowsCanvas.RenderTransform).Y == -96,
+            "Gantt header and fixed task rows translate with body");
+
+        var filters = chart.DisplaySettings;
+        try
+        {
+            for (var i = 0; i < 12; i++)
+                scheduler.TeamSettings.Members.Add(new() { PrimaryName = "架空メンバー番号 " + i });
+            chart.Refresh();
+            for (var i = 0; i < 8; i++)
+            {
+                filters.SelectedAssigneeFilterCandidate = filters.AvailableAssigneeFilterItems.First();
+                filters.AddAssigneeFilterCommand.Execute(null);
+            }
+            view.Measure(new Size(620, 480));
+            view.Arrange(new Rect(0, 0, 620, 480));
+            view.UpdateLayout();
+            var chips = (ScrollViewer)view.FindName("AssigneeFilterScroll");
+            Check(filters.SelectedAssigneeFilterItems.Count == 8 && chips.ViewportWidth >= 200 &&
+                  chips.ExtentWidth > chips.ViewportWidth,
+                "Gantt eight selected members remain list-scrollable at narrow width");
+            var removal = Descendants(chips).OfType<Button>().First(b => b.Content is string label && label == "削除");
+            var id = ((MainApplication.ViewModels.GanttChartModel.GanttMemberFilterItemViewModel)removal.CommandParameter).MemberId;
+            Check(removal.Command != null && removal.Command.CanExecute(removal.CommandParameter), "Gantt filter chip exposes removal");
+            removal.Command!.Execute(removal.CommandParameter);
+            Check(filters.SelectedAssigneeFilterItems.Count == 7 && filters.SelectedAssigneeFilterItems.All(m => m.MemberId != id),
+                "Gantt filter chip removes only that member");
+        }
+        finally
+        {
+            filters.ClearFiltersCommand.Execute(null);
+        }
+    }
     private static void CheckProgressColors(object task, string theme, params string[] fragments)
     {
         var control = new TaskDetailControl { DataContext = task };

@@ -74,6 +74,7 @@ namespace MainApplication.ViewModels.GanttChartModel
             }
 
             RefreshCommand = new RelayCommand(RequestRefresh);
+            ScrollToTodayCommand = new RelayCommand(ScrollToToday);
             SelectTaskCommand = new RelayCommand<GanttTaskItemViewModel>(SelectTask, task => task != null);
             DisplaySettings = new GanttChartDisplaySettingsViewModel(RequestRefresh);
             DisplaySettings.RefreshMemberOptions(_dependencyEditor.TeamMembers);
@@ -110,6 +111,9 @@ namespace MainApplication.ViewModels.GanttChartModel
         /// 表示更新コマンド
         /// </summary>
         public ICommand RefreshCommand { get; }
+
+        /// <summary>現在日付へ移動するコマンド</summary>
+        public ICommand ScrollToTodayCommand { get; }
 
         /// <summary>
         /// ガントチャート上のタスク選択コマンド
