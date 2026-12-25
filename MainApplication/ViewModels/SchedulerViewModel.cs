@@ -636,7 +636,7 @@ namespace MainApplication.ViewModels
         private string? _deferredContents;
         private bool _checking;
         public bool RequiresConflictRecovery { get; private set; }
-        public event Func<bool, bool?>? ConfirmExternalReload;
+        public event Func<ExternalUpdatePreview, bool?>? ConfirmExternalReload;
 
         // 確認ダイアログ中のタイマー再入と、保留中の自動上書きを防ぐ。
         public bool CheckExternalChanges(bool automatic = false)
@@ -675,26 +675,44 @@ namespace MainApplication.ViewModels
 
                 _deferredContents = disk;
                 RefreshDirtyState();
-                var reload = ConfirmExternalReload?.Invoke(IsDirty);
+                // Build the comparison after releasing the read lock. The decision
+                // applies only to these exact screen and disk snapshots.
+                var screen = CreateCurrentSnapshot();
+                RootSaveDataModel? external = null;
+                ExternalUpdatePreview preview;
+                try
+                {
+                    external = ProjectStore.Read(disk);
+                    var baseline = ProjectStore.Read(_editContents ?? _formalContents!);
+                    var changes = WorkspaceComparison.Compare(baseline, ProjectStore.Read(screen), external);
+                    preview = new ExternalUpdatePreview(changes, IsDirty);
+                }
+                catch (Exception ex) when (ex is System.Text.Json.JsonException or InvalidDataException or FormatException)
+                {
+                    preview = new ExternalUpdatePreview([], IsDirty,
+                        "未対応の項目または不正なデータのため比較・外部版の採用ができません。 " + ex.Message);
+                }
+
+                var reload = ConfirmExternalReload?.Invoke(preview);
+                if (reload == true && !preview.CanAcceptExternal) return false;
                 using var transaction = new WorkspaceTransaction(_currentFilePath!);
                 if (transaction.Original != _formalContents)
                 {
                     ReportFormalConflict();
                     return false;
                 }
-                if (reload == null || disk != transaction.Draft)
+                if (reload == null || disk != transaction.Draft || screen != CreateCurrentSnapshot())
                     return false;
                 if (reload.Value)
                 {
-                    var root = ProjectStore.Read(disk);
-                    ApplyRootDataModel(root, () => { });
+                    ApplyRootDataModel(external!, () => { });
                     Overview.Editor?.InvalidateTarget();
                     _lastAutoSavedSnapshotJson = CreateCurrentSnapshot();
                     RefreshDirtyState();
                 }
                 else
                 {
-                    disk = CreateCurrentSnapshot();
+                    disk = screen;
                     transaction.WriteDraft(disk);
                     _lastAutoSavedSnapshotJson = disk;
                 }

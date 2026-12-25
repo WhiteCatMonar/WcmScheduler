@@ -104,6 +104,7 @@ internal static partial class Program
             .Details.ProgressHistory!.Single().Remaining == "再測定", "GUI persists evidence");
         OverviewTests(gui, edit, () => Call("list_projects", new { }), key => Call("list_tasks", new { projectId = key }));
         PresentationTests(path);
+        PreviewTests(System.IO.Path.GetDirectoryName(path)!);
         EntryTests(path, Call);
         EntryTransitionTests(System.IO.Path.GetDirectoryName(path)!);
         File.WriteAllText(edit, "{}");

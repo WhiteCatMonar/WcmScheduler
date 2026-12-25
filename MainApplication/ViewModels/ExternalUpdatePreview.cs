@@ -1,0 +1,101 @@
+using MainApplication.ViewModels.Core;
+using System.Windows.Input;
+using SchedulerCore.Application;
+using System.Text.Encodings.Web;
+using System.Text.Json;
+
+namespace MainApplication.ViewModels;
+
+public sealed class ExternalUpdatePreview
+{
+    public ExternalUpdatePreview(IReadOnlyList<WorkspaceChange> changes, bool dirty, string? error = null)
+    {
+        AcceptCommand = new RelayCommand(() =>
+        {
+            if (CanAcceptExternal) Decided?.Invoke(true);
+        }, () => CanAcceptExternal);
+        OverwriteCommand = new RelayCommand(() => Decided?.Invoke(false));
+        DeferCommand = new RelayCommand(() => Decided?.Invoke(null));
+        Rows = changes.OrderBy(c => c.Kind).ThenBy(c => c.Field != "progress-history")
+            .Select(c => new PreviewRow(c)).ToArray();
+        CanAcceptExternal = error == null;
+        int Count(ChangeKind kind) => changes.Count(c => c.Kind == kind);
+        Summary = error ?? (changes.Count == 0 ? "保存内容に差はありません。" :
+            $"競合 {Count(ChangeKind.Conflict)}　独立した追記 {Count(ChangeKind.IndependentAppend)}　" +
+            $"画面のみ {Count(ChangeKind.LocalOnly)}　外部のみ {Count(ChangeKind.ExternalOnly)}　双方同一 {Count(ChangeKind.SameChange)}");
+        Impact = (dirty ? "画面に未保存の変更があります。" : "") +
+            "外部版を採用すると画面全体を置き換え、元に戻す履歴を消去します。画面を採用すると外部の編集作業ファイル全体を上書きします。保留中は自動保存を停止します。";
+    }
+
+    public event Action<bool?>? Decided;
+    public ICommand AcceptCommand { get; }
+    public ICommand OverwriteCommand { get; }
+    public ICommand DeferCommand { get; }
+
+    public string Summary { get; }
+    public string Impact { get; }
+    public bool CanAcceptExternal { get; }
+    public IReadOnlyList<PreviewRow> Rows { get; }
+}
+
+public sealed class PreviewRow(WorkspaceChange change)
+{
+    private static readonly JsonSerializerOptions Readable = new()
+    {
+        Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping, WriteIndented = true
+    };
+
+    public bool IsConflict => change.Kind == ChangeKind.Conflict;
+    public string Target => change.Target;
+    public string Identity => change.Id == Guid.Empty ? Target : $"{Target}　{change.Id}";
+    public string Classification => change.Kind switch
+    {
+        ChangeKind.Conflict => "競合",
+        ChangeKind.LocalOnly => "画面のみ",
+        ChangeKind.ExternalOnly => "外部のみ",
+        ChangeKind.IndependentAppend => change.Local.ValueKind == JsonValueKind.Undefined ? "外部の追記" : "画面の追記",
+        _ => "双方同一"
+    };
+    public string Field => change.Field switch
+    {
+        "projects" => "プロジェクト",
+        "nodes" => "タスク",
+        "project-name" => "プロジェクト名",
+        "task-name" => "タスク名",
+        "progress-history" => "検証進捗",
+        "predecessors" => "先行タスク",
+        "connections" or "from-port-id" or "to-port-id" => "依存接続",
+        "assignee-member-id" => "担当",
+        "collaborator-member-ids" => "協力者",
+        "start-date-time" => "開始予定",
+        "end-date-time" => "終了予定",
+        "work-estimate-minutes" => "見積（分）",
+        "suspension-periods" => "中断期間",
+        "position" => "配置",
+        "comment" => "コメント",
+        "projects.order" => "プロジェクト順",
+        "nodes.order" => "タスク順",
+        "progress-history.order" => "記録順",
+        _ => "その他・" + change.Field
+    };
+
+    public string Baseline => Format(change.Baseline);
+    public string Local => Format(change.Local);
+    public string External => Format(change.External);
+
+    private static string Format(JsonElement data)
+    {
+        if (data.ValueKind == JsonValueKind.Undefined) return "（なし）";
+        if (data.ValueKind == JsonValueKind.Null) return "（未設定）";
+        if (data.ValueKind == JsonValueKind.String) return data.GetString() is "" ? "（空欄）" : data.ToString();
+        if (data.ValueKind == JsonValueKind.Object && data.TryGetProperty("type", out var type) &&
+            type.ToString() == "progress-history" && data.TryGetProperty("value", out var entry))
+        {
+            var source = entry.TryGetProperty("source", out var route) ? route.ToString() : "不明";
+            return $"{entry.GetProperty("percent")}%　{source}　{entry.GetProperty("evidence")}\n" +
+                $"残件　{entry.GetProperty("remaining")}\n検証　{entry.GetProperty("verified-at")}\n" +
+                $"対象ID　{data.GetProperty("parent")}";
+        }
+        return JsonSerializer.Serialize(data, Readable);
+    }
+}

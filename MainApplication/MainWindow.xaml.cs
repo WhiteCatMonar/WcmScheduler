@@ -34,21 +34,32 @@ namespace MainApplication
 
             SchedulerVM = new SchedulerViewModel();
             DataContext = SchedulerVM;
-            SchedulerVM.ConfirmExternalReload += dirty => MessageBox.Show(this,
-                "編集作業ファイルが外部で変更されました。外部の内容を読み込みますか？\n" +
-                (dirty ? "「はい」で画面の未保存変更と履歴を破棄します。\n" : "") +
-                "「いいえ」で画面の内容を採用し、外部の変更を上書きします。\n" +
-                "「キャンセル」で自動保存を保留します。",
-                "外部更新の確認", MessageBoxButton.YesNoCancel, MessageBoxImage.Warning,
-                MessageBoxResult.Cancel) switch
-            {
-                MessageBoxResult.Yes => true,
-                MessageBoxResult.No => false,
-                _ => null
-            };
+            SchedulerVM.ConfirmExternalReload += ShowExternalUpdate;
 
             Loaded += MainWindow_Loaded;
             Closing += MainWindow_Closing;
+        }
+
+        private bool? ShowExternalUpdate(ExternalUpdatePreview preview)
+        {
+            var dialog = new Window
+            {
+                Owner = this, WindowStartupLocation = WindowStartupLocation.CenterOwner,
+                Title = "外部更新の確認", Width = 960, Height = 620, MinWidth = 580, MinHeight = 460,
+                Content = new Views.ExternalUpdateView { DataContext = preview }
+            };
+            bool? decision = null;
+            preview.Decided += choice =>
+            {
+                if (choice == false && MessageBox.Show(dialog,
+                    "外部の変更はすべて失われます。現在の画面で編集作業ファイルを上書きしますか？",
+                    "上書きの確認", MessageBoxButton.YesNo, MessageBoxImage.Warning,
+                    MessageBoxResult.No) != MessageBoxResult.Yes) return;
+                decision = choice;
+                dialog.Close();
+            };
+            dialog.ShowDialog();
+            return decision;
         }
 
         /* ---------------------------------------------------------
