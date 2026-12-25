@@ -20,15 +20,13 @@
     <DockPanel Margin="18">
         <StackPanel DockPanel.Dock="Top" Margin="0,0,0,10">
             <TextBlock Text="編集作業ファイルが更新されました" FontSize="18" FontWeight="SemiBold"/>
-            <TextBlock Text="{Binding Summary}" Margin="0,6,0,0" TextWrapping="Wrap" MaxHeight="72"
-                       TextTrimming="CharacterEllipsis" ToolTip="{Binding Summary}"/>
+            <TextBox x:Name="ComparisonSummary" Text="{Binding Summary, Mode=OneWay}" Margin="0,6,0,0"
+                     MaxHeight="72" Padding="3" AutomationProperties.Name="差分の概要"/>
         </StackPanel>
         <StackPanel DockPanel.Dock="Bottom">
             <TextBlock Text="{Binding Impact}" TextWrapping="Wrap" Margin="0,12,0,10"/>
-            <ScrollViewer MaxHeight="60" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
-                          Margin="0,0,0,6" Focusable="False">
-                <TextBlock Text="{Binding ImportSummary}" TextWrapping="Wrap"/>
-            </ScrollViewer>
+            <TextBox x:Name="ImportSummaryText" Text="{Binding ImportSummary, Mode=OneWay}" MaxHeight="60"
+                     Padding="3" Margin="0,0,0,6" AutomationProperties.Name="進捗取り込みの対象と結果"/>
             <WrapPanel HorizontalAlignment="Right">
                 <Button Content="外部の進捗を取り込む（画面の変更を保持）" Command="{Binding ImportCommand}"
                         AutomationProperties.AutomationId="ImportProgress" Padding="7,7" Margin="0,0,8,0"/>

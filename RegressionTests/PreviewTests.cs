@@ -47,6 +47,7 @@ internal static partial class Program
             entries.Single(x => x.Id == Key(7)).External.GetProperty("parent").GetGuid() == second,
             "independent evidence on same-named tasks stays attached to distinct IDs");
         PreviewLayout(entries);
+        LongPreviewSummary(entries);
         remote = Copy();
         ProjectProgress.Record(remote, project, first, Evidence(Key(6), "画面で確認", "GUI"));
         Check(Compare() is [{ Kind: ChangeKind.SameChange }], "identical append recognized once");
@@ -108,7 +109,7 @@ internal static partial class Program
             "offscreen preview opens with selected read-only row and impact");
         grid.SelectedIndex = 1;
         view.UpdateLayout();
-        var values = Descendants(view).OfType<TextBox>().Where(t => t.IsReadOnly).ToList();
+        var values = Descendants(view).OfType<TextBox>().Where(t => t.IsReadOnly && t.Name is not ("ComparisonSummary" or "ImportSummaryText")).ToList();
         Check(values.Count == 3 && values.All(t => t.ActualWidth > 80 && t.ActualHeight > 30) &&
             values.Any(t => t.Text.Contains("外部で確認") && t.Text.Contains("MCP") && t.Text.Contains("再検証")),
             "narrow WPF selection shows three values and evidence");
@@ -121,6 +122,40 @@ internal static partial class Program
         foreach (var button in buttons) button.Command.Execute(null);
         Check(buttons.Single(b => b.IsDefault && b.IsCancel).Content.ToString() == "保留" &&
             choices.SequenceEqual([ExternalDecision.OverwriteDraft, ExternalDecision.AcceptExternal, ExternalDecision.Defer]), "preview commands request overwrite, accept or default defer");
+    }
+
+    private static void LongPreviewSummary(IReadOnlyList<WorkspaceChange> entries)
+    {
+        static Guid Id(int n) => Guid.Parse($"b0000000-1111-2222-3333-{n:D12}");
+        var targets = Enumerable.Range(1, 20).Select(n => new ImportTarget(
+            Id(1), "観測所", Id(n + 20), $"検査 {n:D2}",
+            [new ProgressEntry(Id(n + 100), 25, "確認", DateTimeOffset.Parse("2024-01-01T00:00:00Z"), "再試験", "MCP")], 0)).ToArray();
+        var plan = new ProgressImportPlan(new RootSaveDataModel(), targets, null);
+        var preview = new ExternalUpdatePreview(entries, true, import: plan);
+        var longError = string.Join(" ", Enumerable.Repeat("外部版の解析に失敗しました。", 30)) + " 最終エラー";
+        var error = new ExternalUpdatePreview([], true, longError);
+        foreach (var model in new[] { preview, error })
+        {
+            var view = new ExternalUpdateView { DataContext = model };
+            var size = new Size(560, 475);
+            view.Measure(size);
+            view.Arrange(new Rect(size));
+            view.UpdateLayout();
+            var text = Descendants(view).OfType<TextBox>().SingleOrDefault(t =>
+                t.Name == (model.CanImport ? "ImportSummaryText" : "ComparisonSummary"));
+            var expected = model.CanImport ? model.ImportSummary : model.Summary;
+            Check(text != null && text.IsReadOnly && text.IsTabStop && text.Focusable &&
+                text.Text == expected && text.VerticalScrollBarVisibility == ScrollBarVisibility.Auto &&
+                text.ExtentHeight > text.ViewportHeight && text.ViewportHeight > 0,
+                model.CanImport ? "long import target list is keyboard-readable" : "long comparison error is keyboard-readable");
+            text!.SelectAll();
+            Check(text.SelectedText == expected, "preview summary supports copying all text");
+            var buttons = Descendants(view).OfType<Button>().Where(b => b.Content is string).ToArray();
+            Check(buttons.All(b => b.ActualWidth > 36 && b.ActualHeight > 15 &&
+                b.TranslatePoint(new Point(b.ActualWidth, b.ActualHeight), view).Y <= size.Height) &&
+                buttons.Single(b => b.IsDefault && b.IsCancel).Content.ToString() == "保留",
+                "long preview summaries preserve actions and safe default");
+        }
     }
 
     private static void PreviewDecisionTests(string path)
