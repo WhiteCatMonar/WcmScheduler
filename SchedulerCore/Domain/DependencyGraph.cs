@@ -10,7 +10,12 @@ public static class DependencyGraph
 
     public static List<T>? TryOrder<T>(IEnumerable<T> nodes, Func<T, IEnumerable<T>> predecessors) where T : notnull
     {
-        var successors = nodes.ToDictionary(n => n, _ => new HashSet<T>());
+        var successors = new Dictionary<T, HashSet<T>>();
+        foreach (var n in nodes)
+        {
+            if (!successors.TryAdd(n, new HashSet<T>()))
+                return null;
+        }
         var counts = new Dictionary<T, int>();
         foreach (var node in successors.Keys)
         {

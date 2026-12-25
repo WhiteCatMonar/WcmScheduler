@@ -9,6 +9,7 @@ internal static partial class Program
     static void ServiceTests()
     {
         IdentityTests();
+        DependencyGraphTests();
         var root = new RootSaveDataModel();
         var project = Guid.NewGuid();
         ProjectChanges.AddProject(root, project, "Fixture");
@@ -58,5 +59,33 @@ internal static partial class Program
         var reverse = new ScheduleInput(b, null, day.AddMinutes(150), 90, false, [], pauses.Reverse().ToArray(), _ => 480);
         var plan = ScheduleCalculator.Calculate([forward, reverse], day);
         Check(plan[a].End == reverse.End && plan[b].Start == day, "pause order independent in both directions");
+    }
+
+    static void DependencyGraphTests()
+    {
+        int[] duplicateNodes = [1, 2, 2, 3];
+        IEnumerable<int> NoPredecessors(int _) => [];
+        Check(DependencyGraph.TryOrder(duplicateNodes, NoPredecessors) is null,
+            "duplicate node keys return null");
+        var duplicateRejected = false;
+        try { DependencyGraph.Order(duplicateNodes, NoPredecessors); }
+        catch (InvalidDataException) { duplicateRejected = true; }
+        Check(duplicateRejected, "Order rejects duplicate node keys with InvalidDataException");
+
+        int[] nodes = [3, 1, 2, 4];
+        IEnumerable<int> Predecessors(int node) => node switch
+        {
+            2 => [1],
+            4 => [1, 3],
+            _ => []
+        };
+        Check(DependencyGraph.Order(nodes, Predecessors).SequenceEqual([3, 1, 2, 4]),
+            "dependency graph preserves stable order and unique edges");
+        Check(DependencyGraph.TryOrder(nodes, node => node == 2 ? [1, 1] : []) is null,
+            "dependency graph rejects duplicate edges");
+        Check(DependencyGraph.TryOrder(nodes, node => node == 2 ? [99] : []) is null,
+            "dependency graph rejects missing predecessors");
+        Check(DependencyGraph.TryOrder(nodes, node => node == 1 ? [2] : node == 2 ? [1] : []) is null,
+            "dependency graph rejects cycles");
     }
 }
