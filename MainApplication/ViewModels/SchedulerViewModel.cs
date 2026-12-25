@@ -383,12 +383,16 @@ namespace MainApplication.ViewModels
                 var original = transaction.Original ?? throw new FileNotFoundException();
                 var formalRoot = ProjectStore.Read(original);
                 var draft = transaction.Draft == null ? null : ProjectStore.Read(transaction.Draft);
-                var restoring = restoreEditFile && draft != null;
+                if (restoreEditFile && draft == null)
+                    throw new IOException("復元する編集作業ファイルが見つかりません。再度開いてください。");
+                var restoring = restoreEditFile;
                 var json = restoring ? transaction.Draft! : original;
                 var root = restoring ? draft! : formalRoot;
                 ApplyRootDataModel(root, () =>
                 {
-                    if (!restoring)
+                    if (restoring)
+                        transaction.EnsureCurrent();
+                    else
                         transaction.WriteDraft(json);
                 });
 
@@ -631,19 +635,21 @@ namespace MainApplication.ViewModels
             RefreshDirtyState();
         }
 
-        /// <summary>
-        /// 指定保存ファイルに対応する編集作業ファイルが存在するかどうかを取得する。
-        /// </summary>
-        /// <param name="path">正式保存ファイルパス。</param>
-        /// <returns>編集作業ファイルが存在する場合はtrue。</returns>
-        public bool HasEditFile(string path) => File.Exists(GetEditFilePath(GetFormalFilePath(path)));
 
-        public string? InspectRevision(string path)
+        // パスの正規化と版の確認は同じ読み取りトランザクションで行う。
+        public WorkspaceOpenInspection? InspectOpen(string path)
         {
             try
             {
-                using var transaction = new WorkspaceTransaction(GetFormalFilePath(path));
-                return transaction.Revision;
+                var formalPath = Path.GetFullPath(GetFormalFilePath(path));
+                using var transaction = new WorkspaceTransaction(formalPath);
+                if (transaction.Original == null)
+                    throw new FileNotFoundException("正式ファイルが見つかりません。", formalPath);
+                var formalTime = File.GetLastWriteTime(formalPath);
+                var draftPath = GetEditFilePath(formalPath);
+                DateTime? draftTime = transaction.Draft == null ? null : File.GetLastWriteTime(draftPath);
+                transaction.EnsureCurrent();
+                return new(formalPath, draftPath, formalTime, draftTime, transaction.Revision);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
@@ -651,6 +657,8 @@ namespace MainApplication.ViewModels
                 return null;
             }
         }
+
+        public string? InspectRevision(string path) => InspectOpen(path)?.Revision;
 
         /// <summary>
         /// 指定保存ファイルに対応する編集作業ファイルのパスを取得する。

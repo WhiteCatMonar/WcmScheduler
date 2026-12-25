@@ -109,21 +109,19 @@ namespace MainApplication
                             ? ShowSaveAsDialog() : SchedulerVM.Save())))
                         return;
                 }
-                var revision = SchedulerVM.InspectRevision(dialog.FileName);
-                if (revision == null)
+                var inspection = SchedulerVM.InspectOpen(dialog.FileName);
+                if (inspection == null)
                     return;
                 var restoreEditFile = false;
-                if (SchedulerVM.HasEditFile(dialog.FileName))
+                if (inspection.HasDraft)
                 {
-                    var editFilePath = SchedulerVM.GetEditFilePathFor(dialog.FileName);
-                    var fileTime = System.IO.File.GetLastWriteTime(dialog.FileName);
-                    var editTime = System.IO.File.GetLastWriteTime(editFilePath);
                     var result = MessageBox.Show(
                         this,
-                        $"編集作業ファイルが残っています。復元しますか？\n\n正式ファイル: {fileTime:yyyy/MM/dd HH:mm:ss}\n編集作業ファイル: {editTime:yyyy/MM/dd HH:mm:ss}",
+                        inspection.RestorePrompt,
                         "編集作業ファイルの確認",
                         MessageBoxButton.YesNoCancel,
-                        MessageBoxImage.Question
+                        MessageBoxImage.Question,
+                        MessageBoxResult.Cancel
                     );
 
                     if (result == MessageBoxResult.Cancel)
@@ -134,7 +132,7 @@ namespace MainApplication
                     restoreEditFile = result == MessageBoxResult.Yes;
                 }
 
-                if (!SchedulerVM.LoadFromFile(dialog.FileName, restoreEditFile, revision, pending))
+                if (!SchedulerVM.LoadFromFile(inspection.FormalPath, restoreEditFile, inspection.Revision, pending))
                 {
                     MessageBox.Show(
                         this,
