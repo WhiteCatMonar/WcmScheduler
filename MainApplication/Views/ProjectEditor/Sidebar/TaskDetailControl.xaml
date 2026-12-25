@@ -145,7 +145,8 @@
                 AutomationProperties.AutomationId="RecordTaskProgress"
                 Command="{Binding DataContext.RecordTaskProgressCommand, RelativeSource={RelativeSource AncestorType=Window}}"
                 CommandParameter="{Binding}"/>
-        <Expander Header="検証済み進捗・次の作業" IsExpanded="True" Margin="0,3,0,8">
+        <Expander Header="検証済み進捗・次の作業" Foreground="{DynamicResource WindowTextBrush}"
+                  IsExpanded="True" Margin="0,3,0,8">
             <ItemsControl ItemsSource="{Binding Detail.ProgressNewestFirst}">
                 <ItemsControl.Style>
                     <Style TargetType="ItemsControl">
