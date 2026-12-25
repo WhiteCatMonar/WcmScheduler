@@ -1,4 +1,5 @@
 using SchedulerCore.Models.SaveData;
+using SchedulerCore.Domain;
 using SchedulerCore.Application;
 using SchedulerCore.Infrastructure;
 using System.Text.Json;
@@ -32,6 +33,38 @@ internal sealed class Workspace(string formal)
         {
             var summary = ProjectProgress.Summary(root, DateTime.Now);
             return new { revision, editing = session.HasDraft, summary.Members, summary.Projects };
+        }
+
+        if (tool.name == "search_tasks")
+        {
+            T? Filter<T>(string key) where T : struct, Enum
+            {
+                if (!fields.TryGetValue(key, out var value)) return null;
+                var name = value.GetString();
+                return name != null && Enum.GetNames<T>().Contains(name) ? Enum.Parse<T>(name)
+                    : throw new ArgumentException("Unknown " + key);
+            }
+
+            int page = fields.TryGetValue("page", out var number) ? number.GetInt32() : 1;
+            int pageSize = fields.TryGetValue("pageSize", out var size) ? size.GetInt32() : Tools.DefaultPageSize;
+            if (page < 1 || pageSize is < 1 or > Tools.MaxPageSize)
+                throw new ArgumentException($"Expected page >= 1 and pageSize 1..{Tools.MaxPageSize}");
+            if (page > 1 && (!fields.ContainsKey("revision") || !fields.ContainsKey("asOf")))
+                throw new ArgumentException("Reuse revision and asOf from page 1");
+            if (fields.ContainsKey("revision") && Text("revision") != revision)
+                throw new InvalidOperationException("Stale revision. Restart the search.");
+
+            var asOf = fields.TryGetValue("asOf", out var instant) ? Timestamp(instant) : DateTimeOffset.Now;
+            var query = new TaskQuery(fields.ContainsKey("projectId") ? Id("projectId") : null,
+                fields.ContainsKey("query") ? Text("query") : null,
+                Filter<VerificationFilter>("verification"), Filter<TaskState>("status"));
+            var matches = new TaskSearch(root, asOf.LocalDateTime).Find(query);
+            var offset = (long)(page - 1) * pageSize;
+            var tasks = matches.Skip((int)Math.Min(offset, matches.Count)).Take(pageSize)
+                .Select(m => new { m.ProjectId, m.ProjectName, m.Item.TaskId, m.Item.Name,
+                    m.Item.Status, m.Item.Assignee, m.Item.Progress }).ToArray();
+            int? nextPage = offset + pageSize < matches.Count ? page + 1 : null;
+            return new { revision, asOf, page, pageSize, total = matches.Count, nextPage, tasks };
         }
 
         var projectId = Id("projectId");

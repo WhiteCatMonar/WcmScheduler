@@ -250,10 +250,8 @@ namespace MainApplication.ViewModels
                 Overview.Refresh();
                 var latest = Overview.Projects.FirstOrDefault(p => p.ProjectId == summary.ProjectId);
                 if (latest == null) return null;
-                Overview.SelectedProject = latest;
-                var row = Overview.Tasks.FirstOrDefault(t => Guid.Parse(t.Item.TaskId) == taskId);
+                var row = Overview.RevealTask(summary.ProjectId, taskId);
                 if (row == null) return null;
-                Overview.SelectedTask = row;
                 project = TeamProjects.Projects.Single(p => p.ProjectId == latest.ProjectId);
                 editor = project.DependencyEditor;
                 node = editor.Nodes.Nodes.Single(n => n.NodeGuid == taskId);

@@ -33,6 +33,7 @@ dotnet run --project RegressionTests -c Release --no-build
 | --- | --- |
 | list_projects | 引数なし。プロジェクト別の状態件数・直近の検証、メンバー、編集中かどうか、revision を取得 |
 | list_tasks | projectId を指定。タスクID、状態、担当者、協力者、前段ID、日時、見積分、最新の検証結果と履歴を取得 |
+| search_tasks | 読み取り専用。全体または指定プロジェクトで検索し、最新の進捗・予定状態・対象IDをページ単位で取得 |
 | add_project | projectId と name で登録 |
 | add_task | projectId、taskId、name で登録 |
 | update_task | projectId、taskId に加えて name、assignee、estimate、start、end、predecessors のうち変更する項目を指定 |
@@ -45,6 +46,19 @@ dotnet run --project RegressionTests -c Release --no-build
 `list_projects` の各要素で、`total`（総数）、`done`（完了）、`inProgress`（進行中）、`pending`（保留）、`ready`（着手可）を比較します。`verifiedTasks` は検証記録のあるタスク数です。`latestVerification` は直近に検証したタスクの `taskId`、`taskName`、`percent`、`verifiedAt`、`remaining` を返します。未記録なら null です。percent はそのタスクの値で、プロジェクト全体の達成率ではありません。
 
 GUIの「進捗一覧」で同じ内容を確認できます。上段でプロジェクトを選ぶと、下段に `list_tasks` に対応する各タスクの状態と検証記録が表示されます。
+
+### タスク検索
+
+`tools/call` の params 例
+
+```json
+{"name":"search_tasks","arguments":{"query":"再試験","verification":"Partial","status":"InProgress","pageSize":25}}
+```
+
+- 条件はANDで適用する。省略した条件はすべてを対象とする。`projectId` は1プロジェクトに限定するUUID。`query` はプロジェクト名・タスク名・両ID・最新の根拠または残件に対する大文字小文字を区別しない部分一致。過去の履歴は検索しない。
+- `verification` は `Unrecorded`（未記録）、`Partial`（記録あり0～99%）、`Verified`（100%）。`status` は予定から算出した `Ready`、`InProgress`、`Pending`、`Done`。予定が完了でも検証が未記録のことがある。
+- `page` は1始まり。`pageSize` は1～100で既定50。結果は保存されたプロジェクト順・タスク順で、`total` は一致件数、`tasks` は該当ページ。最新の検証記録がなければ `progress` は null。履歴は `list_tasks` で取得する。
+- 次のページは条件とページサイズを変えず、`page` に `nextPage`、`revision` と `asOf` に最初の応答値を渡す。`asOf` は予定状態の判定日時（オフセット付き）で、過去の保存版を取得する機能ではない。`nextPage` が null なら終了。更新によって revision が変わると拒否されるため1ページ目から再検索する。
 
 ### 通信例
 
@@ -77,7 +91,7 @@ GUIの「進捗一覧」で同じ内容を確認できます。上段でプロ�
 
 ## GUI への反映と競合
 
-- MCP は正式ファイルと編集作業ファイルを検証し、更新結果を `trial.edit.json` にだけ書き込みます。起動中のGUIでは外部更新の確認に「はい」で取り込み、タスクを選択して「検証済み進捗・次の作業」を確認し、「保存」で正式ファイルに反映します。GUIを後から開く場合は編集作業ファイルを復元します。
+- MCP は正式ファイルと編集作業ファイルを検証し、更新結果を `trial.edit.json` にだけ書き込みます。起動中のGUIでは外部更新の差分を確認して「外部の進捗を取り込む」または「外部版を採用」を選び、タスクを選択して「検証済み進捗・次の作業」を確認し、「保存」で正式ファイルに反映します。GUIを後から開く場合は編集作業ファイルを復元します。
 - 「はい」は画面の未保存変更とUndo履歴を置き換えます。「いいえ」は画面の内容で編集作業ファイルを置き換えます。「キャンセル」は自動保存を保留します。再度「保存」を選ぶと確認できます。自動マージはありません。
 - `isError: true`、応答切断、競合時は一覧を再取得し、IDと内容を照合します。古い revision を使った更新は拒否されます。反映済みであれば再送不要です。未反映なら最新の revision と元のIDで再試行します。同じID・内容の追加は重複しません。
 - 不正なJSON、必須項目の欠落、未知の項目、参照切れ、循環依存などがあれば更新を止めます。両方のファイルを保全し、保存仕様と照合してください。進捗履歴を維持するため旧版アプリでの再保存は避けてください。

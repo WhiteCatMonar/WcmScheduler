@@ -56,6 +56,11 @@ public static class ProjectProgress
     {
         var project = root.Projects.SingleOrDefault(p => p.ProjectId == projectId)
             ?? throw new ArgumentException("Unknown project");
+        return Describe(project, now);
+    }
+
+    internal static ProjectDetails Describe(ProjectDataModel project, DateTime now)
+    {
         var rows = Resolve(project.TaskEditor, now).ToList();
         var counts = TaskCounts.Count(rows.Select(t => t.State));
         var tasks = rows.Select(row =>
@@ -66,7 +71,7 @@ public static class ProjectProgress
                 d.StartDateTime, d.EndDateTime, d.WorkEstimateMinutes,
                 Latest(d), d.ProgressHistory?.ToArray());
         }).ToArray();
-        return new(projectId, project.ProjectName, tasks, counts.Done, counts.Total);
+        return new(project.ProjectId, project.ProjectName, tasks, counts.Done, counts.Total);
     }
 
     public static IReadOnlyList<ProgressEntry> Record(RootSaveDataModel root, Guid projectId, Guid taskId, ProgressEntry entry)

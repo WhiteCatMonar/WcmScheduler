@@ -54,7 +54,13 @@ internal static partial class Program
         ExpectError("""{"jsonrpc":"2.0","id":"unknown","method":"badMethod"}""", -32601, "MCP unknown method");
         ExpectError("""{"jsonrpc":"2.0","id":"args","method":"tools/call","params":{"name":"list_tasks","arguments":[]}}""",
             -32602, "MCP arguments must be an object");
-        Check(Request("tools/list", new { })["tools"]!.AsArray().Count == 6, "MCP discovery");
+        var tools = Request("tools/list", new { })["tools"]!.AsArray();
+        Check(tools.Select(tool => tool!["name"]!.ToString()).Order().SequenceEqual(
+            new[] { "add_project", "add_task", "list_projects", "list_tasks", "record_progress", "search_tasks", "update_task" }),
+            "MCP discovery");
+        var search = tools.Single(tool => tool!["name"]!.ToString() == "search_tasks")!;
+        Check((bool)search["annotations"]!["readOnlyHint"]! &&
+            (int)search["inputSchema"]!["properties"]!["pageSize"]!["maximum"]! == 100, "search schema and read-only hint");
         var original = File.ReadAllText(path);
         var edit = gui.GetEditFilePathFor(path);
         string Rev() => Call("list_projects", new { })["revision"]!.ToString();
@@ -109,6 +115,7 @@ internal static partial class Program
         EntryTests(path, Call);
         ProgressImportTests(path, Call);
         EntryTransitionTests(System.IO.Path.GetDirectoryName(path)!);
+        TaskSearchTests(path, Call);
         File.WriteAllText(edit, "{}");
         Call("list_projects", new { }, true);
         Check(File.ReadAllText(edit) == "{}", "MCP rejects corrupt draft");
