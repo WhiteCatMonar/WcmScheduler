@@ -78,6 +78,15 @@ public static class ProgressImport
                 ProjectProgress.Record(candidate, key.Project, key.Task, entry);
                 added.Add(entry);
             }
+            // Replay may skip an entry that is already on screen. Preserve the
+            // external suffix order as well as the untouched local history.
+            var next = 0;
+            foreach (var recorded in task.Details.ProgressHistory!)
+                if (next < entries.Length && recorded.Id == entries[next].Id)
+                    next++;
+            if (next != entries.Length)
+                return Reject("双方の進捗追記の順序が一致しません。");
+
             targets.Add(new(key.Project, task.ProjectName, key.Task, task.Details.TaskName,
                 added.AsReadOnly(), entries.Length - added.Count));
         }

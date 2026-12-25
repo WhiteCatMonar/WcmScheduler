@@ -54,6 +54,39 @@ internal static partial class Program
         Check(repeated.Targets.Sum(t => t.Replayed) == 2 && codec.Serialize(repeated.Candidate!) == beforeDisk,
             "identical entry IDs replay once on original targets");
 
+        // Fixed independent expectations, including partial replay and reversals.
+        var one = Entry(Id(51), "MCP");
+        var two = Entry(Id(52), "MCP");
+        var three = Entry(Id(53), "GUI");
+        var orderCases = new (ProgressEntry[] Screen, ProgressEntry[]? Expected)[]
+        {
+            ([], [one, two]),
+            ([one], [one, two]),
+            ([two], null),
+            ([two, one], null),
+            ([one, two], [one, two]),
+            ([three, one], [three, one, two]),
+            ([one, three, two], [one, three, two]),
+            ([one, three], [one, three, two])
+        };
+        for (var i = 0; i < orderCases.Length; i++)
+        {
+            var (screenEntries, expected) = orderCases[i];
+            var screen = Copy();
+            var disk = Copy();
+            foreach (var entry in screenEntries) ProjectProgress.Record(screen, project, first, entry);
+            foreach (var entry in new[] { one, two }) ProjectProgress.Record(disk, project, first, entry);
+            var leftBefore = codec.Serialize(screen);
+            var rightBefore = codec.Serialize(disk);
+            var orderPlan = ProgressImport.Plan(baseline, screen, disk);
+            Check((expected == null
+                ? orderPlan is { Candidate: null, Targets.Count: 0, Rejection.Length: > 0 }
+                : orderPlan.Candidate != null && History(orderPlan.Candidate).SequenceEqual(
+                    History(baseline).Concat(expected))) &&
+                codec.Serialize(screen) == leftBefore && codec.Serialize(disk) == rightBefore &&
+                codec.Serialize(baseline) == original, "append order fixture " + i);
+        }
+
         void Reject(string label, Action<RootSaveDataModel> edit, bool onScreen = false)
         {
             var screen = ProjectStore.Read(beforeLocal);
