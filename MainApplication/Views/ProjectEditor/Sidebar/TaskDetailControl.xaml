@@ -141,6 +141,10 @@
                 </TextBlock>
             </StackPanel>
         </DockPanel>
+        <Button Content="進捗を記録(_P)" Padding="10,5" Margin="0,3,0,6" HorizontalAlignment="Left"
+                AutomationProperties.AutomationId="RecordTaskProgress"
+                Command="{Binding DataContext.RecordTaskProgressCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                CommandParameter="{Binding}"/>
         <Expander Header="検証済み進捗・次の作業" IsExpanded="True" Margin="0,3,0,8">
             <ItemsControl ItemsSource="{Binding Detail.ProgressNewestFirst}">
                 <ItemsControl.Style>
@@ -150,7 +154,7 @@
                                 <Setter Property="Template">
                                     <Setter.Value>
                                         <ControlTemplate TargetType="ItemsControl">
-                                            <TextBlock Text="「進捗一覧」でタスクを選び、「進捗を記録」から検証結果を追加できます。" TextWrapping="Wrap" Opacity="0.75"/>
+                                            <TextBlock Text="検証記録はまだありません。" TextWrapping="Wrap" Opacity="0.75"/>
                                         </ControlTemplate>
                                     </Setter.Value>
                                 </Setter>

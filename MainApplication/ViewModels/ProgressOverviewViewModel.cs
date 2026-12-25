@@ -75,7 +75,28 @@ public sealed class ProgressOverviewViewModel : ViewModelBase
         set => SetProperty(ref selectedTask, value);
     }
 
-    public void Refresh()
+    internal void StartFromTask(Guid projectId, Guid taskId, Action back)
+    {
+        bool resume = Editor != null;
+        if (!resume)
+        {
+            SelectedProject = Projects.FirstOrDefault(p => p.ProjectId == projectId);
+            SelectedTask = Tasks.FirstOrDefault(t => Guid.Parse(t.Item.TaskId) == taskId);
+            BeginEntryCommand.Execute(null);
+        }
+        Editor?.SetReturn(back, resume);
+    }
+
+    internal void ResetForFile()
+    {
+        Editor?.ClearReturn();
+        Editor?.CancelCommand.Execute(null);
+        Refresh(selectDefault: true);
+    }
+
+    public void Refresh() => Refresh(selectDefault: Projects.Count == 0);
+
+    private void Refresh(bool selectDefault)
     {
         var projectId = SelectedProject?.ProjectId;
         var taskId = SelectedTask?.Item.TaskId;
@@ -85,8 +106,11 @@ public sealed class ProgressOverviewViewModel : ViewModelBase
         Projects = ProjectProgress.Summary(data, asOf).Projects;
         OnPropertyChangedA(nameof(AsOf));
         OnPropertyChangedA(nameof(Projects));
-        SelectedProject = Projects.FirstOrDefault(p => p.ProjectId == projectId) ?? Projects.FirstOrDefault();
-        SelectedTask = Tasks.FirstOrDefault(t => t.Item.TaskId == taskId) ?? SelectedTask;
+        SelectedProject = selectDefault ? Projects.FirstOrDefault() :
+            Projects.FirstOrDefault(p => p.ProjectId == projectId);
+        if (!selectDefault)
+            SelectedTask = Guid.TryParse(taskId, out var id)
+                ? Tasks.FirstOrDefault(t => Guid.Parse(t.Item.TaskId) == id) : null;
     }
 }
 

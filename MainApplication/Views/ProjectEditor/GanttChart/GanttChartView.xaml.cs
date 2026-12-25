@@ -28,20 +28,19 @@ namespace MainApplication.Views.ProjectEditor.GanttChart
         }
 
         /// <summary>
-        /// 表示完了時に現在日付へスクロールする
+        /// 表示完了時にタスクへの移動、位置の復元、現在日付への移動を順に判定する
         /// </summary>
         /// <param name="sender">イベント送信元</param>
         /// <param name="e">イベント引数</param>
         private void GanttChartView_Loaded(object sender, RoutedEventArgs e)
         {
             _projectViewModel = VisualTreeUtils.FindParentViewModel<ProjectViewModel>(this);
-            if (DataContext is GanttChartViewModel viewModel && viewModel.HasPendingTaskScroll)
-            {
+            if (DataContext is not GanttChartViewModel viewModel) return;
+            var resumed = viewModel.ResumeViewport();
+            if (viewModel.HasPendingTaskScroll)
                 ScrollToRequestedTask();
-                return;
-            }
-
-            ScrollToToday();
+            else if (!resumed)
+                ScrollToToday();
         }
 
         /// <summary>

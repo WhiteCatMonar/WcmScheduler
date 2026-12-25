@@ -1,4 +1,5 @@
 using MainApplication.ViewModels.Actions;
+using MainApplication.ViewModels.DependencyEditorModel;
 using SchedulerCore.Application;
 using SchedulerCore.Infrastructure;
 using SchedulerCore.Models.SaveData;
@@ -146,6 +147,7 @@ namespace MainApplication.ViewModels
         /// </summary>
         public ObservableCollection<object> Tabs { get; }
         public ProgressOverviewViewModel Overview { get; }
+        public ICommand RecordTaskProgressCommand { get; }
 
         private object? _selectedTab;
 
@@ -205,6 +207,8 @@ namespace MainApplication.ViewModels
             SelectedTab = teamTab;
 
             /* コマンド */
+            RecordTaskProgressCommand = new RelayCommand<TaskNodeViewModel>(OpenProgressForTask,
+                node => node != null && TeamProjects.SelectedProject?.DependencyEditor.Nodes.Nodes.Contains(node) == true);
             LoadCommand = new RelayCommand(() => RequestLoad?.Invoke());
             SaveCommand = new RelayCommand(() => Save());
             SaveAsCommand = new RelayCommand(() => RequestSaveAs?.Invoke());
@@ -239,7 +243,7 @@ namespace MainApplication.ViewModels
             var editor = project.DependencyEditor;
             var taskId = Guid.Parse(task.TaskId);
             var node = editor.Nodes.Nodes.Single(n => n.NodeGuid == taskId);
-            var target = $"{summary.Name}  /  {task.Name}  ({taskId.ToString("N")[..8]})";
+            var target = $"{summary.Name}  /  {task.Name}  ({taskId})";
 
             string? Reselect()
             {
@@ -253,7 +257,7 @@ namespace MainApplication.ViewModels
                 project = TeamProjects.Projects.Single(p => p.ProjectId == latest.ProjectId);
                 editor = project.DependencyEditor;
                 node = editor.Nodes.Nodes.Single(n => n.NodeGuid == taskId);
-                return $"{latest.Name}  /  {row.Item.Name}  ({taskId.ToString("N")[..8]})";
+                return $"{latest.Name}  /  {row.Item.Name}  ({taskId})";
             }
 
             string? Submit(ProgressEntry entry)
@@ -295,6 +299,25 @@ namespace MainApplication.ViewModels
             if (choice == PendingEntryChoice.Record)
                 pending.ConfirmCommand.Execute(null);
             return Overview.Editor == null;
+        }
+
+        private void OpenProgressForTask(TaskNodeViewModel? node)
+        {
+            var project = TeamProjects.SelectedProject;
+            if (node == null || project == null || !project.DependencyEditor.Nodes.Nodes.Contains(node)) return;
+
+            var projectId = project.ProjectId;
+            if (project.SelectedEditorTabIndex == 1)
+                project.GanttChart.KeepViewport = true;
+            SelectedTab = Tabs.OfType<TabInfo>().Single(t => t.Content == Overview);
+            Overview.StartFromTask(projectId, node.NodeGuid, () =>
+            {
+                // Do not reselect by name or center the canvas when returning.
+                if (TeamProjects.Projects.Any(p => p.ProjectId == projectId))
+                    NavigateFromOverview(projectId, null);
+                else
+                    StatusBar.FailOperation("元のプロジェクトが削除されました。進捗一覧から選び直してください。");
+            });
         }
 
         private void NavigateFromOverview(Guid projectId, Guid? taskId)
@@ -384,7 +407,7 @@ namespace MainApplication.ViewModels
                 OnPropertyChangedA(nameof(CurrentEditFilePath));
                 RefreshDirtyState();
                 UpdateStatusBarState();
-                Overview.Editor?.CancelCommand.Execute(null);
+                Overview.ResetForFile();
                 return true;
             }
             catch (Exception ex)
@@ -397,17 +420,22 @@ namespace MainApplication.ViewModels
         /// <summary>
         /// RootSaveDataModelを各ViewModelに適用する。
         /// </summary>
-        private void ApplyRootDataModel(RootSaveDataModel root, Action beforeSwap, string? expectedSnapshot = null)
+        private void ApplyRootDataModel(RootSaveDataModel root, Action beforeSwap, string? expectedSnapshot = null,
+            bool preserveNavigation = false)
         {
             var members = new ObservableCollection<TeamMemberViewModel>();
             var holidays = new ObservableCollection<DateOnly>();
             var projects = new TeamProjectsViewModel(members, holidays, StatusBar);
             var settings = new TeamSettingsViewModel(projects, members, holidays);
             projects.SetMemberAvailabilityProvider(settings);
+            var previousPage = (SelectedTab as TabInfo)?.Content;
+            var missingProject = false;
             try
             {
                 settings.LoadFromDataModels(root.Members, root.Projects, root.SpecialHolidays);
                 projects.LoadFromDataModels(root.Projects);
+                if (preserveNavigation)
+                    missingProject = !WorkspaceNavigation.Restore(TeamProjects, TeamSettings, projects, settings);
                 if (expectedSnapshot != null && _jsonSerializer.Serialize(Snapshot(projects, settings)) != expectedSnapshot)
                     throw new InvalidDataException("取り込み後の画面で保存内容を再現できないため、中止しました。");
                 beforeSwap();
@@ -421,15 +449,26 @@ namespace MainApplication.ViewModels
 
             foreach (var project in TeamProjects.Projects)
                 project.DependencyEditor.StopStatusTimer();
-            var keepOverview = SelectedTab is TabInfo { Content: ProgressOverviewViewModel };
             TeamProjects = projects;
             TeamSettings = settings;
             Tabs[0] = new TabInfo("チーム内プロジェクト", projects);
             Tabs[1] = new TabInfo("チーム設定", settings);
-            if (keepOverview)
-                Overview.Refresh();
-            else
-                SelectedTab = Tabs[0];
+            var refreshOverview = SelectedTab == Tabs[2];
+            SelectedTab = !preserveNavigation ? Tabs[0] : previousPage switch
+            {
+                TeamSettingsViewModel => Tabs[1],
+                ProgressOverviewViewModel => Tabs[2],
+                _ => missingProject ? Tabs[2] : Tabs[0]
+            };
+            if (preserveNavigation)
+            {
+                if (refreshOverview || SelectedTab != Tabs[2]) Overview.Refresh();
+                if (missingProject && previousPage is TeamProjectsViewModel)
+                {
+                    Overview.SelectedProject = null;
+                    StatusBar.FailOperation("選択していたプロジェクトが削除されました。進捗一覧から選び直してください。");
+                }
+            }
             OnPropertyChangedA(nameof(TeamProjects));
             OnPropertyChangedA(nameof(TeamSettings));
         }
@@ -722,10 +761,10 @@ namespace MainApplication.ViewModels
                         disk = _jsonSerializer.Serialize(candidate);
                         // Stage all replacement VMs before committing the draft. A failed
                         // write leaves the current editor, its input and undo stack alive.
-                        ApplyRootDataModel(candidate, () => transaction.WriteDraft(disk), disk);
+                        ApplyRootDataModel(candidate, () => transaction.WriteDraft(disk), disk, preserveNavigation: true);
                     }
                     else
-                        ApplyRootDataModel(external!, transaction.EnsureCurrent);
+                        ApplyRootDataModel(external!, transaction.EnsureCurrent, preserveNavigation: true);
                     Overview.Editor?.InvalidateTarget();
                     _lastAutoSavedSnapshotJson = CreateCurrentSnapshot();
                     RefreshDirtyState();

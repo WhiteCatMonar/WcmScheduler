@@ -35,6 +35,7 @@ namespace MainApplication.ViewModels.GanttChartModel
         private double _horizontalOffset;
         private double _verticalOffset;
         private bool _isViewportInitialized;
+        private bool _keepQueuedViewport;
         private int _scrollToTodayRequestCount;
         private bool _isRefreshing;
         private bool _isRefreshQueued;
@@ -337,6 +338,35 @@ namespace MainApplication.ViewModels.GanttChartModel
         /// </summary>
         public bool HasNoTasks => Tasks.Count == 0;
 
+        internal bool KeepViewport { get; set; }
+
+        internal void RestoreViewport(GanttChartViewModel previous)
+        {
+            if (!previous._isViewportInitialized && previous.DayWidth == DefaultDayWidth &&
+                previous.HorizontalOffset == 0 && previous.VerticalOffset == 0) return;
+
+            KeepViewport = true;
+            _isViewportInitialized = true;
+            ViewportChartWidth = previous.ViewportChartWidth;
+            ViewportChartHeight = previous.ViewportChartHeight;
+            DayWidth = previous.DayWidth;
+            Refresh(false);
+            // Preserve the leftmost date if the new schedule starts on another day.
+            var shift = previous.TimelineStartDate.DayNumber - TimelineStartDate.DayNumber;
+            HorizontalOffset = previous.HorizontalOffset + shift * DayWidth;
+            VerticalOffset = previous.VerticalOffset;
+        }
+
+        // Loading a restored chart must not jump to today, including when the
+        // editor tab has already queued its first background refresh.
+        internal bool ResumeViewport()
+        {
+            if (!KeepViewport) return false;
+            KeepViewport = false;
+            _keepQueuedViewport = _isRefreshQueued;
+            return true;
+        }
+
         /// <summary>
         /// ガントチャート表示を更新する
         /// </summary>
@@ -600,7 +630,9 @@ namespace MainApplication.ViewModels.GanttChartModel
         private void RefreshQueued()
         {
             _isRefreshQueued = false;
-            Refresh();
+            var keep = KeepViewport || _keepQueuedViewport;
+            _keepQueuedViewport = false;
+            Refresh(!keep);
         }
 
         /// <summary>

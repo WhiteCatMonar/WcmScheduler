@@ -18,6 +18,35 @@ public sealed class ProgressEntryEditorViewModel : ViewModelBase
     private string verifiedAt = DateTimeOffset.Now.ToString(DateFormat, CultureInfo.InvariantCulture);
     private string? error;
     private bool closed;
+    private Action? returnToTask;
+    private bool resumed;
+
+    public ICommand BackCommand { get; }
+    public bool CanGoBack => returnToTask != null;
+    public string ReturnNotice => resumed ? "入力中の記録を表示しています。対象を確認してください。" : "";
+
+    internal void SetReturn(Action back, bool resume)
+    {
+        returnToTask = back;
+        resumed = resume;
+        OnPropertyChangedA(nameof(CanGoBack));
+        OnPropertyChangedA(nameof(ReturnNotice));
+    }
+
+    internal void ClearReturn()
+    {
+        returnToTask = null;
+        resumed = false;
+        OnPropertyChangedA(nameof(CanGoBack));
+        OnPropertyChangedA(nameof(ReturnNotice));
+    }
+
+    private void GoBack()
+    {
+        var back = returnToTask;
+        ClearReturn();
+        back?.Invoke();
+    }
 
     private readonly string initialTime;
     private string target;
@@ -69,8 +98,10 @@ public sealed class ProgressEntryEditorViewModel : ViewModelBase
             if (closed) return;
             closed = true;
             close();
+            GoBack();
         }
 
+        BackCommand = new RelayCommand(GoBack, () => !closed && CanGoBack);
         CancelCommand = new RelayCommand(Finish);
         ConfirmCommand = new RelayCommand(() =>
         {

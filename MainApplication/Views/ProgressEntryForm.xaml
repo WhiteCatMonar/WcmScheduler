@@ -36,6 +36,9 @@
         <StackPanel DockPanel.Dock="Bottom" Margin="0,6,0,0">
             <TextBlock Text="{Binding Error}" Style="{StaticResource Issue}"/>
             <WrapPanel HorizontalAlignment="Right">
+                <Button Content="入力を保持して戻る" Command="{Binding BackCommand}" Padding="9,6" Margin="0,0,8,0"
+                        Visibility="{Binding CanGoBack, Converter={StaticResource VisibleIf}}" TabIndex="7"
+                        AutomationProperties.AutomationId="BackToTask"/>
                 <Button Content="対象を再選択" Command="{Binding ReviewCommand}" Padding="10,6" Margin="0,0,8,0"
                         Visibility="{Binding RequiresReview, Converter={StaticResource VisibleIf}}" TabIndex="4"/>
                 <Button Content="取消" Command="{Binding CancelCommand}" Padding="14,6" ToolTip="Esc" TabIndex="6"/>
@@ -46,6 +49,7 @@
         <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
             <StackPanel Margin="0,0,8,0">
                 <TextBlock Text="進捗を記録" FontSize="18" FontWeight="SemiBold"/>
+                <TextBlock Text="{Binding ReturnNotice}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
                 <TextBlock Text="{Binding Target}" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,5,0,8"/>
                 <Label Target="{Binding ElementName=Percent}" Content="達成率（0～100%）"/>
                 <TextBox x:Name="Percent" Text="{Binding Percent, UpdateSourceTrigger=PropertyChanged}"
