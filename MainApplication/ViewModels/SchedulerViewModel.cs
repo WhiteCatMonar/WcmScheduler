@@ -382,9 +382,10 @@ namespace MainApplication.ViewModels
                     throw new IOException("確認中にファイルが更新されました。再度開いてください。");
                 var original = transaction.Original ?? throw new FileNotFoundException();
                 var formalRoot = ProjectStore.Read(original);
-                var restoring = restoreEditFile && transaction.Draft != null;
+                var draft = transaction.Draft == null ? null : ProjectStore.Read(transaction.Draft);
+                var restoring = restoreEditFile && draft != null;
                 var json = restoring ? transaction.Draft! : original;
-                var root = restoring ? ProjectStore.Read(json) : formalRoot;
+                var root = restoring ? draft! : formalRoot;
                 ApplyRootDataModel(root, () =>
                 {
                     if (!restoring)

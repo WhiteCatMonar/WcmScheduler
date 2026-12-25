@@ -59,8 +59,12 @@ public static class ProjectStore
             Modifiers = { info =>
             {
                 foreach (var property in info.Properties)
-                    property.IsRequired = property.Name != "progress-history" &&
+                {
+                    property.IsRequired = !(info.Type == typeof(NodeDetailsDataModel) && property.Name == "progress-history") &&
                         !(info.Type == typeof(ProgressEntry) && property.Name == "source");
+                    if (info.Type == typeof(ProgressEntry) && property.Name == "verified-at")
+                        property.CustomConverter = new OffsetTimestampConverter();
+                }
             } }
         }
     };

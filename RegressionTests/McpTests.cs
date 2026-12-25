@@ -116,6 +116,7 @@ internal static partial class Program
         ProgressImportTests(path, Call);
         EntryTransitionTests(System.IO.Path.GetDirectoryName(path)!);
         TaskSearchTests(path, Call);
+        SaveValidationTests(path, Call);
         File.WriteAllText(edit, "{}");
         Call("list_projects", new { }, true);
         Check(File.ReadAllText(edit) == "{}", "MCP rejects corrupt draft");

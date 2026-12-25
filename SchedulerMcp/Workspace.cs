@@ -3,7 +3,6 @@ using SchedulerCore.Domain;
 using SchedulerCore.Application;
 using SchedulerCore.Infrastructure;
 using System.Text.Json;
-using System.Text.RegularExpressions;
 
 internal sealed class Workspace(string formal)
 {
@@ -54,7 +53,7 @@ internal sealed class Workspace(string formal)
             if (fields.ContainsKey("revision") && Text("revision") != revision)
                 throw new InvalidOperationException("Stale revision. Restart the search.");
 
-            var asOf = fields.TryGetValue("asOf", out var instant) ? Timestamp(instant) : DateTimeOffset.Now;
+            var asOf = fields.TryGetValue("asOf", out var instant) ? OffsetTimestamp.Parse(instant) : DateTimeOffset.Now;
             var query = new TaskQuery(fields.ContainsKey("projectId") ? Id("projectId") : null,
                 fields.ContainsKey("query") ? Text("query") : null,
                 Filter<VerificationFilter>("verification"), Filter<TaskState>("status"));
@@ -82,7 +81,7 @@ internal sealed class Workspace(string formal)
                 break;
             case "record_progress":
                 ProjectProgress.Record(root, projectId, Id("taskId"), new(Id("entryId"),
-                    fields["percent"].GetInt32(), Text("evidence"), Timestamp(fields["verifiedAt"]),
+                    fields["percent"].GetInt32(), Text("evidence"), OffsetTimestamp.Parse(fields["verifiedAt"]),
                     fields["remaining"].GetString() ?? throw new ArgumentException("Expected remaining text"),
                     ProgressEntry.Mcp));
                 break;
@@ -91,8 +90,8 @@ internal sealed class Workspace(string formal)
                     fields.ContainsKey("name") ? Text("name") : null,
                     Optional("estimate", value => value.GetInt32()),
                     Optional("assignee", value => value.GetGuid()),
-                    Optional("start", value => Timestamp(value).LocalDateTime),
-                    Optional("end", value => Timestamp(value).LocalDateTime),
+                    Optional("start", value => OffsetTimestamp.Parse(value).LocalDateTime),
+                    Optional("end", value => OffsetTimestamp.Parse(value).LocalDateTime),
                     fields.TryGetValue("predecessors", out var prior)
                         ? prior.EnumerateArray().Select(item => item.GetGuid()).ToArray() : null);
                 ProjectChanges.UpdateTask(root, projectId, Id("taskId"), update);
@@ -103,12 +102,5 @@ internal sealed class Workspace(string formal)
 
         var changed = session.Commit(expected);
         return new { revision = session.Revision, changed };
-    }
-
-    private static DateTimeOffset Timestamp(JsonElement value)
-    {
-        if (value.GetString() is not { } text || !Regex.IsMatch(text, @"T\d\d:\d\d:\d\d(\.\d+)?(Z|[+-]\d\d:\d\d)$"))
-            throw new ArgumentException("Use ISO date-time with UTC offset");
-        return value.GetDateTimeOffset();
     }
 }

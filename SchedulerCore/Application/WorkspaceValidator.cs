@@ -19,6 +19,8 @@ public static class WorkspaceValidator
             var editor = project.TaskEditor;
             foreach (var node in editor.Nodes)
             {
+                if (node.Type != "TaskNode")
+                    throw new InvalidDataException("Unsupported node type. Expected TaskNode.");
                 var detail = node.Details;
                 ValidateTask(detail.StartDateTime, detail.EndDateTime, detail.WorkEstimateMinutes,
                     detail.AssigneeMemberId, members);
@@ -54,7 +56,7 @@ public static class WorkspaceValidator
             {
                 Register(Guid.Parse(node.Id));
                 foreach (var entry in node.Details.ProgressHistory ?? [])
-                    Register(entry.Id);
+                    Register(entry?.Id ?? throw new InvalidDataException("Missing progress entry"));
                 foreach (var port in node.Ports)
                     Register(Guid.Parse(port.Id));
             }

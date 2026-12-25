@@ -13,7 +13,7 @@ dotnet run --project RegressionTests -c Release --no-build
 if ($LASTEXITCODE -ne 0) { throw "tests failed" }
 ~~~
 
-RegressionTests は STA のコンソール実行形式。各コマンドの終了コードが 0 であることを確認する。Isolation.cs が一時領域に実行環境を複製し、子プロセスで架空データとテスト用の設定を使う。基準版 `70ead92` では SDK 10.0.300 で警告・エラーともに 0、306 件合格。
+RegressionTests は STA のコンソール実行形式。各コマンドの終了コードが 0 であることを確認する。Isolation.cs が一時領域に実行環境を複製し、子プロセスで架空データとテスト用の設定を使う。SDK 10.0.300 で警告・エラーともに 0、331 件合格（従来 306 件、保存データ検査 25 件）。
 
 | 自動確認の範囲 | RegressionTests 内の主な確認先 |
 | --- | --- |
@@ -52,23 +52,26 @@ if ($workspace.projects.Count -ne 2 -or $matches.total -ne 1 -or
 'PASS read-only MCP sample'
 ~~~
 
-## 3. 保存データ検査の境界
+## 3. 保存データの境界条件
 
-[スキーマ](save_data.schema.json) とアプリの検査は範囲が異なる。以下は基準版の実測で、推奨入力は [保存仕様](save_data.md) に従う。再現には毎回 trial.json を新しい一時フォルダーにコピーし、先頭プロジェクトの `task-editor.nodes[0]` で表の変更を一つだけ行う。記録はこのノードの `details.progress-history[0]` を指す。上の接続確認後、次のコマンドで各コピーの結果を見る。
+[架空例](examples/trial.json) を使う。手順 1 の SaveValidationTests.cs は ProjectStore、隔離した GUI の読み込み、別プロセスの MCP 読み取り・更新を検査する。正式版と編集版の片方だけが不正なケースを入れ替えて試す。GUI では復元の選択にかかわらず読み込みに失敗し、開いていたプロジェクトと両ファイルの内容を維持する。
+
+[スキーマ](save_data.schema.json) の単体検査は PowerShell 7.5 以上で別途実行する。日時の文字列を変換せずに検査するために `-DateKind String` を使用する。PowerShell 7.7 で 13 件合格。
 
 ~~~powershell
-$copy = Read-Host '変更したコピーの絶対パス'
-Get-Content $copy -Raw | Test-Json -SchemaFile .\documentation\save_data.schema.json
-Get-Content $requests -Encoding utf8 | & $server $copy
+& .\RegressionTests\SaveSchema.Tests.ps1
 ~~~
 
-| 変更 | PowerShell 7.7 の Test-Json | Release 版での読み込み |
-| --- | --- | --- |
-| ノードの `type` を `UnexpectedNode` にする | 拒否 | 一覧・検索とも成功。WorkspaceValidator はノード種別を制限していない |
-| 記録の `verified-at` を `2024-03-04T01:00:00` にする | 通過 | 検索結果は検査環境で末尾が `+09:00`。保存データの読込時に環境の時差が補われる。MCP の record_progress ではオフセット省略を拒否する |
-| 記録の `percent` を 25、`remaining` を空文字にする | 通過 | ProgressRules が拒否し、一覧・検索とも `Invalid progress evidence` |
+| 先頭ノードまたはその進捗記録の条件 | スキーマとアプリの期待結果 |
+| --- | --- |
+| ノードの `type` が `UnexpectedNode` | 拒否 |
+| `verified-at` が `2024-03-04T01:00:00` または時差が +15:00 | 拒否 |
+| 全角空白とタブだけの根拠、25% で空の残件 | 拒否 |
+| 未知のキー、残件キーの欠落、配列の中の null 記録 | 拒否 |
+| Z または +09:00 付きの検証日時、記録元がない旧記録 | 受理 |
+| 100% で空の残件、記録元や履歴自体が null | 受理 |
 
-先頭 2 件は入力経路による検査の差として残る。日時には必ず Z または時差を付ける。JSON Schema の format の扱いは検査ツールにも依存する。
+MCP の record_progress も同じ日時検査を通る。予定のローカル日時には適用しない。スキーマだけでは現在時刻との比較、参照先、依存の循環などを保証できない。format の検査範囲もツールに依存するため、[保存仕様](save_data.md) とアプリでの確認を併用する。
 
 ## 4. 実画面の受入項目（未実施）
 
