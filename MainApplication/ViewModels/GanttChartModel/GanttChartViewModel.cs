@@ -803,7 +803,7 @@ namespace MainApplication.ViewModels.GanttChartModel
         {
             var endDate = tasks
                 .Select(task => DateOnly.FromDateTime(task.EndDateTime.Date))
-                .DefaultIfEmpty(startDate.AddDays(DefaultVisibleDays - 1))
+                .Append(DateOnly.FromDateTime(DateTime.Today))
                 .Max();
 
             var minimumEnd = startDate.AddDays(DefaultVisibleDays - 1);

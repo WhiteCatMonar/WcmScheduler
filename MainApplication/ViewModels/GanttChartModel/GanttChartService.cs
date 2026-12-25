@@ -301,7 +301,7 @@ namespace MainApplication.ViewModels.GanttChartModel
         /// <returns>表示幅</returns>
         private static double CalculateWidth(DateTime start, DateTime end, double dayWidth)
         {
-            return Math.Max(1.0, (end - start).TotalDays * dayWidth);
+            return (end - start).TotalDays * dayWidth;
         }
 
         /// <summary>

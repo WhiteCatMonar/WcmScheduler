@@ -33,6 +33,12 @@ internal static partial class Program
         Check(item.EndDateTime == date.AddDays(3).ToDateTime(new TimeOnly(0, 30)) &&
               item.OutOfParticipationPeriods.Count == 1 && item.NonWorkingPeriods.Count == 1,
               "real calendar participation, special holiday and override");
+        Check(Math.Abs(item.ScheduleBarWidth - 151.04166666666667) < 0.000001 &&
+              item.OutOfParticipationPeriods.Single().Left == 0 &&
+              item.OutOfParticipationPeriods.Single().Width == 50 &&
+              item.NonWorkingPeriods.Single().Left == 50 &&
+              item.NonWorkingPeriods.Single().Width == 50,
+            "calendar gaps align with fixed fifty-unit daily geometry");
         day.ProjectWorkTimes.Single().WorkTimeMinutes = null;
         Check(Compute().EndDateTime == date.AddDays(2).ToDateTime(new TimeOnly(1, 30)), "clear daily override");
 
@@ -72,6 +78,42 @@ internal static partial class Program
         Check(bar.StartDateTime == DateTime.Today.AddDays(-5) && bar.BarLeft >= 0 &&
             reverse.GanttChart.TimelineStartDate < DateOnly.FromDateTime(bar.StartDateTime),
             "reverse-calculated bar fits timeline");
+        // A project consisting entirely of old, completed tasks must still
+        // allow the user to return to the current date.
+        var historic = new SchedulerViewModel().TeamProjects.Projects.Single();
+        historic.DependencyEditor.Nodes.AddNode();
+        var historicTask = historic.DependencyEditor.Nodes.Nodes.Single();
+        var today = DateOnly.FromDateTime(DateTime.Today);
+        historicTask.Detail.StartDateTime = today.AddDays(-45).ToDateTime(new TimeOnly(8, 0));
+        historicTask.Detail.EndDateTime = today.AddDays(-45).ToDateTime(new TimeOnly(8, 1));
+        var chart = historic.GanttChart;
+        chart.SetViewportChartWidth(144);
+        chart.Refresh();
+        Check(chart.TimelineDays.Any(day => day.Date == today),
+            "historic-only project includes current day");
+        chart.ScrollToToday();
+        var todayColumn = chart.TimelineDays.Single(day => day.Date == today);
+        Check(chart.HorizontalOffset <= todayColumn.Left &&
+              todayColumn.Left + todayColumn.Width <= chart.HorizontalOffset + chart.ViewportChartWidth,
+            "historic-only project current day is reachable");
+        var shortBar = chart.Tasks.Single();
+        Check(Math.Abs(shortBar.ScheduleBarWidth - 0.05) < 0.000001 && shortBar.BarWidth == 1,
+            "one-minute task preserves actual duration independently of minimum visual width");
+        var oldAnchor = (chart.HorizontalOffset + 36) / chart.DayWidth;
+        chart.ZoomHorizontal(2, 36);
+        Check(Math.Abs((chart.HorizontalOffset + 36) / chart.DayWidth - oldAnchor) < 0.000001 &&
+              Math.Abs(chart.Tasks.Single().ScheduleBarWidth - 0.1) < 0.000001,
+            "zoom preserves anchor and doubles true one-minute duration");
+        historic.DependencyEditor.Nodes.AddNode();
+        var following = historic.DependencyEditor.Nodes.Nodes.Last();
+        following.Detail.StartDateTime = historicTask.Detail.EndDateTime;
+        following.Detail.EndDateTime = following.Detail.StartDateTime!.Value.AddMinutes(30);
+        historic.DependencyEditor.RequestCreateConnection(
+            historicTask.OutputPorts.Single(), following.InputPorts.Single());
+        chart.Refresh();
+        var dependency = chart.DependencyLines.Single();
+        Check(Math.Abs(dependency.StartX - dependency.EndX) < 0.000001,
+            "adjacent tasks connect at the same actual timestamp even with minimum display width");
         var now = date.ToDateTime(TimeOnly.MinValue);
         var first = Guid.NewGuid();
         var second = Guid.NewGuid();
