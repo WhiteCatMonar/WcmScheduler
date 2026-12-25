@@ -20,11 +20,13 @@ public sealed class ExternalUpdatePreview
             .Select(c => new PreviewRow(c)).ToArray();
         CanAcceptExternal = error == null;
         int Count(ChangeKind kind) => changes.Count(c => c.Kind == kind);
-        Summary = error ?? (changes.Count == 0 ? "保存内容に差はありません。" :
+        Summary = error != null ? "比較不可　" + error : (changes.Count == 0 ? "保存内容に差はありません。" :
             $"競合 {Count(ChangeKind.Conflict)}　独立した追記 {Count(ChangeKind.IndependentAppend)}　" +
-            $"画面のみ {Count(ChangeKind.LocalOnly)}　外部のみ {Count(ChangeKind.ExternalOnly)}　双方同一 {Count(ChangeKind.SameChange)}");
+            $"画面のみ {Count(ChangeKind.LocalOnly)}　外部のみ {Count(ChangeKind.ExternalOnly)}　" +
+            $"双方同一 {Count(ChangeKind.SameChange)}　順序要確認 {Count(ChangeKind.OrderReview)}");
         Impact = (dirty ? "画面に未保存の変更があります。" : "") +
-            "外部版を採用すると画面全体を置き換え、元に戻す履歴を消去します。画面を採用すると外部の編集作業ファイル全体を上書きします。保留中は自動保存を停止します。";
+            "差分は部分マージの可否を保証しません。外部版を採用すると画面の変更とUndo履歴を失います。" +
+            "画面で上書きすると外部の変更を失います。並び順も選択した版に置き換わります。保留中は自動保存を停止します。";
     }
 
     public event Action<bool?>? Decided;
@@ -50,7 +52,9 @@ public sealed class PreviewRow(WorkspaceChange change)
     public string Identity => change.Id == Guid.Empty ? Target : $"{Target}　{change.Id}";
     public string Classification => change.Kind switch
     {
+        ChangeKind.Conflict when change.DeletedMembers != null => "参照先削除",
         ChangeKind.Conflict => "競合",
+        ChangeKind.OrderReview => "順序要確認",
         ChangeKind.LocalOnly => "画面のみ",
         ChangeKind.ExternalOnly => "外部のみ",
         ChangeKind.IndependentAppend => change.Local.ValueKind == JsonValueKind.Undefined ? "外部の追記" : "画面の追記",
@@ -73,18 +77,28 @@ public sealed class PreviewRow(WorkspaceChange change)
         "suspension-periods" => "中断期間",
         "position" => "配置",
         "comment" => "コメント",
+        "member-info" => "参加メンバー",
+        "members.order" => "メンバー順",
+        "connections.order" => "接続順",
         "projects.order" => "プロジェクト順",
         "nodes.order" => "タスク順",
         "progress-history.order" => "記録順",
         _ => "その他・" + change.Field
     };
 
+    public string? Notice => change.DeletedMembers == null ? null :
+        "片方で削除したメンバーをもう片方で新たに参照しています。 " + string.Join("、", change.DeletedMembers);
     public string Baseline => Format(change.Baseline);
     public string Local => Format(change.Local);
     public string External => Format(change.External);
 
-    private static string Format(JsonElement data)
+    private string Format(JsonElement data)
     {
+        if (change.Field.EndsWith(".order", StringComparison.Ordinal))
+        {
+            var ids = data.EnumerateArray().Select((id, i) => $"{i + 1}. {id}");
+            return data.GetArrayLength() == 0 ? "（なし）" : string.Join(Environment.NewLine, ids);
+        }
         if (data.ValueKind == JsonValueKind.Undefined) return "（なし）";
         if (data.ValueKind == JsonValueKind.Null) return "（未設定）";
         if (data.ValueKind == JsonValueKind.String) return data.GetString() is "" ? "（空欄）" : data.ToString();

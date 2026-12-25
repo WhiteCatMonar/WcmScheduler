@@ -3,10 +3,10 @@ using System.Text.Json;
 
 namespace SchedulerCore.Application;
 
-public enum ChangeKind { Conflict, IndependentAppend, LocalOnly, ExternalOnly, SameChange }
+public enum ChangeKind { Conflict, IndependentAppend, LocalOnly, ExternalOnly, SameChange, OrderReview }
 
 public sealed record WorkspaceChange(Guid Id, string Target, string Field, ChangeKind Kind,
-    JsonElement Baseline, JsonElement Local, JsonElement External);
+    JsonElement Baseline, JsonElement Local, JsonElement External, IReadOnlyList<Guid>? DeletedMembers = null);
 
 // Missing objects use JsonValueKind.Undefined, distinct from an explicit JSON null.
 // No merge plan is implied by a non-conflicting row.
@@ -55,22 +55,45 @@ public static class WorkspaceComparison
                 CompareValue(field, a.Fields.GetValueOrDefault(field), b.Fields.GetValueOrDefault(field),
                     c.Fields.GetValueOrDefault(field));
 
-            // Exclude simple insertions/deletions from relative ordering comparisons.
             foreach (var (key, ids) in a.Order)
             {
                 var left = b.Order[key];
                 var right = c.Order[key];
-                if (ids.SequenceEqual(left) && ids.SequenceEqual(right)) continue;
-                var common = ids.Intersect(left).Intersect(right).ToHashSet();
-                // Both sides may add the very same IDs but place them differently.
-                var shared = left.Intersect(right).ToHashSet();
-                if (shared.Count != common.Count && !left.Where(shared.Contains).SequenceEqual(right.Where(shared.Contains)))
-                    common = shared;
-                JsonElement Relative(Guid[] values) => JsonSerializer.SerializeToElement(values.Where(common.Contains));
-                CompareValue(key + ".order", Relative(ids), Relative(left), Relative(right));
+                var kind = CompareOrder(ids, left, right, key == "progress-history");
+                if (kind == null) continue;
+                rows.Add(new(id, item.Target, key + ".order", kind.Value,
+                    JsonSerializer.SerializeToElement(ids), JsonSerializer.SerializeToElement(left),
+                    JsonSerializer.SerializeToElement(right)));
             }
         }
+
+        MemberReferenceConflicts.Mark(rows, baseline, local, external);
         return rows.AsReadOnly();
+    }
+
+    private static ChangeKind? CompareOrder(Guid[] original, Guid[] left, Guid[] right, bool history)
+    {
+        var localChanged = !original.SequenceEqual(left);
+        var externalChanged = !original.SequenceEqual(right);
+        if (!localChanged && !externalChanged) return null;
+
+        if (left.SequenceEqual(right))
+            return history && left.AsSpan().StartsWith(original) ? null : ChangeKind.SameChange;
+
+        // A shared new ID at two different positions is an incompatible placement.
+        var old = original.ToHashSet();
+        var positions = left.Select((id, index) => (id, index)).ToDictionary(p => p.id, p => p.index);
+        for (var i = 0; i < right.Length; i++)
+            if (!old.Contains(right[i]) && positions.TryGetValue(right[i], out var index) && i != index)
+                return ChangeKind.Conflict;
+
+        // Entry rows already describe plain history appends. Other collections
+        // retain their entire order, including IDs deleted by the opposite side.
+        if (history && left.AsSpan().StartsWith(original) && right.AsSpan().StartsWith(original))
+            return null;
+        if (!externalChanged) return ChangeKind.LocalOnly;
+        if (!localChanged) return ChangeKind.ExternalOnly;
+        return positions.Keys.ToHashSet().SetEquals(right) ? ChangeKind.Conflict : ChangeKind.OrderReview;
     }
 
     private static bool Equal(JsonElement x, JsonElement y) =>

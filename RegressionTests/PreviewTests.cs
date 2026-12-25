@@ -90,6 +90,7 @@ internal static partial class Program
         Check(Kind("comment") == ChangeKind.ExternalOnly && Kind("primary-name") == ChangeKind.ExternalOnly &&
             Kind("connections") == ChangeKind.ExternalOnly, "other fields and dependency metadata remain visible");
         Check(new JsonSerializerService().Serialize(root) == json, "comparison leaves baseline unchanged");
+        OrderAndReferenceTests();
         PreviewDecisionTests(Path.Combine(folder, "preview.json"));
     }
 
@@ -179,5 +180,11 @@ internal static partial class Program
             !observed.AcceptCommand.CanExecute(null) && observed.Summary.Contains("future-field") &&
             File.ReadAllText(edit) == unknown.ToJsonString() && File.ReadAllText(path) == formal,
             "unknown property reported and cannot be adopted");
+        Check(observed!.Summary.StartsWith("比較不可"), "unknown property is not an empty diff");
+        File.WriteAllText(edit, "{");
+        observed = null;
+        Check(!vm.CheckExternalChanges() && observed is { CanAcceptExternal: false } &&
+            observed.Summary.StartsWith("比較不可") && File.ReadAllText(edit) == "{",
+            "broken JSON explicitly unavailable and protected");
     }
 }
