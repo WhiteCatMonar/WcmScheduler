@@ -84,10 +84,11 @@ namespace MainApplication
 
             if (dialog.ShowDialog() == true)
             {
-                if (!SchedulerVM.CheckExternalChanges())
+                var current = SchedulerVM.CheckExternalChanges();
+                if (!current && !ConfirmConflictRecovery())
                     return;
                 SchedulerVM.RefreshDirtyState();
-                if (SchedulerVM.IsDirty)
+                if (current && SchedulerVM.IsDirty)
                 {
                     var choice = MessageBox.Show(this, "現在の変更を保存してから開きますか？\n「いいえ」で未保存の変更を破棄します。",
                         "未保存データの確認", MessageBoxButton.YesNoCancel, MessageBoxImage.Warning, MessageBoxResult.Cancel);
@@ -134,6 +135,21 @@ namespace MainApplication
             }
         }
 
+        // 外部の正式保存・ドラフト削除は統合できないため、画面を別名で保全するか、
+        // 画面だけを破棄する。外部ファイルに対する保存や削除をここでは行わない。
+        private bool ConfirmConflictRecovery()
+        {
+            if (!SchedulerVM.RequiresConflictRecovery)
+                return false;
+            var choice = MessageBox.Show(this,
+                "別の編集者が保存内容を更新したため、自動保存を保留しています。\n"
+                + "「はい」で現在の画面を別名保存し、「いいえ」でこの画面の変更だけを破棄します。\n"
+                + "外部のファイルは変更しません。",
+                "共同編集の競合", MessageBoxButton.YesNoCancel, MessageBoxImage.Warning, MessageBoxResult.Cancel);
+            return choice == MessageBoxResult.No ||
+                (choice == MessageBoxResult.Yes && ShowSaveAsDialog());
+        }
+
         /* ---------------------------------------------------------
          * 名前を付けて保存(ViewModelからの依頼)
          * --------------------------------------------------------- */
@@ -174,7 +190,7 @@ namespace MainApplication
         {
             if (!SchedulerVM.CheckExternalChanges())
             {
-                e.Cancel = true;
+                e.Cancel = !ConfirmConflictRecovery();
                 return;
             }
             SchedulerVM.RefreshDirtyState();

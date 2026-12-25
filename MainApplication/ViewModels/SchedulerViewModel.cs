@@ -310,6 +310,7 @@ namespace MainApplication.ViewModels
                     _savedSnapshotJson = _lastAutoSavedSnapshotJson;
                 _editContents = json;
                 _deferredContents = null;
+                RequiresConflictRecovery = false;
                 OnPropertyChangedA(nameof(CurrentFilePath));
                 OnPropertyChangedA(nameof(CurrentEditFilePath));
                 RefreshDirtyState();
@@ -411,7 +412,15 @@ namespace MainApplication.ViewModels
 
                 using var transaction = new WorkspaceTransaction(formalPath);
                 if (current && transaction.Original != _formalContents)
-                    throw new IOException("正式ファイルが変更されました。別名で保存してください。");
+                {
+                    ReportFormalConflict();
+                    return false;
+                }
+                if (current && transaction.Draft == null && _editContents != null)
+                {
+                    ReportDraftDeleted();
+                    return false;
+                }
                 if (current ? transaction.Draft != _editContents : transaction.Draft != null)
                     throw new IOException("編集作業ファイルが変更されています。");
                 var json = CreateCurrentSnapshot();
@@ -419,6 +428,7 @@ namespace MainApplication.ViewModels
                 _formalContents = json;
                 _editContents = json;
                 _deferredContents = null;
+                RequiresConflictRecovery = false;
                 _currentFilePath = formalPath;
                 _currentEditFilePath = editPath;
                 _savedSnapshotJson = json;
@@ -472,7 +482,10 @@ namespace MainApplication.ViewModels
                 }
                 if (transaction.Draft != _editContents)
                 {
-                    StatusBar.FailOperation("編集中のファイルが変更されました。自動保存を保留しました。");
+                    if (transaction.Draft == null)
+                        ReportDraftDeleted();
+                    else
+                        StatusBar.FailOperation("編集中のファイルが変更されました。自動保存を保留しました。");
                     return;
                 }
                 transaction.WriteDraft(currentSnapshot);
@@ -552,6 +565,7 @@ namespace MainApplication.ViewModels
         private string? _editContents;
         private string? _deferredContents;
         private bool _checking;
+        public bool RequiresConflictRecovery { get; private set; }
         public event Func<bool, bool?>? ConfirmExternalReload;
 
         // 確認ダイアログ中のタイマー再入と、保留中の自動上書きを防ぐ。
@@ -559,6 +573,7 @@ namespace MainApplication.ViewModels
         {
             if (_checking)
                 return false;
+            RequiresConflictRecovery = false;
             if (_currentEditFilePath == null)
                 return true;
 
@@ -582,7 +597,7 @@ namespace MainApplication.ViewModels
                 }
                 if (disk == null)
                 {
-                    StatusBar.FailOperation("編集作業ファイルが外部で削除されました。自動保存を保留しました。再度開くか別名で保存してください。");
+                    ReportDraftDeleted();
                     return false;
                 }
                 if (automatic && disk == _deferredContents)
@@ -627,8 +642,17 @@ namespace MainApplication.ViewModels
             }
         }
 
-        private void ReportFormalConflict() => StatusBar.FailOperation(
-            "正式ファイルが外部で更新されました。自動保存を保留しました。再度開くか別名で保存してください。");
+        private void ReportFormalConflict()
+        {
+            RequiresConflictRecovery = true;
+            StatusBar.FailOperation("正式ファイルが外部で更新されました。自動保存を保留しました。再度開くか別名で保存してください。");
+        }
+
+        private void ReportDraftDeleted()
+        {
+            RequiresConflictRecovery = true;
+            StatusBar.FailOperation("編集作業ファイルが外部で削除されました。自動保存を保留しました。再度開くか別名で保存してください。");
+        }
 
         /// <summary>
         /// 自分の版と一致する編集作業ファイルだけを削除する。

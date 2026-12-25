@@ -22,12 +22,13 @@ internal static partial class Program
         first.RefreshDirtyStateAndAutoSave();
         Check(!File.Exists(edit) && File.ReadAllText(path) == formal && first.IsDirty &&
             first.TeamProjects.Projects.Single().ProjectName == "Stale local change" &&
+            first.RequiresConflictRecovery &&
             first.StatusBar.Message.Contains("正式ファイル"), "stale autosave blocked without losing local or formal");
         Check(!first.Save() && File.ReadAllText(path) == formal && !File.Exists(edit),
             "stale manual save blocked without draft resurrection");
         var recovery = Path.Combine(folder, "concurrent-recovery.json");
         Check(first.SaveAs(recovery) && ProjectStore.Read(File.ReadAllText(recovery)).Projects.Single().ProjectName == "Stale local change" &&
-            File.ReadAllText(path) == formal, "save as protects both editors' versions");
+            File.ReadAllText(path) == formal && !first.RequiresConflictRecovery, "save as protects both editors' versions");
 
         var deletion = Path.Combine(folder, "concurrent-deleted-draft.json");
         var vm = new SchedulerViewModel();
@@ -36,9 +37,9 @@ internal static partial class Program
         File.Delete(draft);
         vm.TeamProjects.Projects.Single().ProjectName = "Local unsaved";
         vm.RefreshDirtyStateAndAutoSave();
-        Check(!File.Exists(draft) && vm.IsDirty && vm.StatusBar.Message.Contains("編集作業ファイル"),
+        Check(!File.Exists(draft) && vm.IsDirty && vm.RequiresConflictRecovery && vm.StatusBar.Message.Contains("編集作業ファイル"),
             "externally deleted draft is not silently recreated");
-        Check(vm.LoadFromFile(deletion), "explicit reload recovers deleted draft");
+        Check(vm.LoadFromFile(deletion) && !vm.RequiresConflictRecovery, "explicit reload recovers deleted draft");
         vm.DeleteEditFileIfClean();
         Check(!File.Exists(draft), "own clean draft deletion succeeds");
         vm.TeamProjects.Projects.Single().ProjectName = "New legitimate edit";
@@ -62,7 +63,7 @@ internal static partial class Program
         };
         Check(!observed.CheckExternalChanges() && File.ReadAllText(raceDraft) == aiDraft &&
             File.ReadAllText(race) == newerFormal &&
-            observed.TeamProjects.Projects.Single().ProjectName == "Human edits",
+            observed.TeamProjects.Projects.Single().ProjectName == "Human edits" && observed.RequiresConflictRecovery,
             "formal changed during conflict decision preserves both files and screen");
     }
 }
