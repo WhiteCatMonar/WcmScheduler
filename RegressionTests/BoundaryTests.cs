@@ -8,6 +8,7 @@ internal static partial class Program
 {
     private static void BoundaryTests(string folder)
     {
+        ConcurrentFormalTests(folder);
         var vm = new SchedulerViewModel();
         var team = vm.TeamSettings;
         var project = vm.TeamProjects.Projects.Single();

@@ -412,7 +412,7 @@ namespace MainApplication.ViewModels
                 using var transaction = new WorkspaceTransaction(formalPath);
                 if (current && transaction.Original != _formalContents)
                     throw new IOException("正式ファイルが変更されました。別名で保存してください。");
-                if (transaction.Draft != null && (!current || transaction.Draft != _editContents))
+                if (current ? transaction.Draft != _editContents : transaction.Draft != null)
                     throw new IOException("編集作業ファイルが変更されています。");
                 var json = CreateCurrentSnapshot();
                 transaction.Save(json, AppSettingsManager.Current.AutoBackupGenerationCount);
@@ -465,8 +465,16 @@ namespace MainApplication.ViewModels
             try
             {
                 using var transaction = new WorkspaceTransaction(_currentFilePath!);
-                if (transaction.Draft != null && transaction.Draft != _editContents)
+                if (transaction.Original != _formalContents)
+                {
+                    ReportFormalConflict();
                     return;
+                }
+                if (transaction.Draft != _editContents)
+                {
+                    StatusBar.FailOperation("編集中のファイルが変更されました。自動保存を保留しました。");
+                    return;
+                }
                 transaction.WriteDraft(currentSnapshot);
                 _editContents = _lastAutoSavedSnapshotJson = currentSnapshot;
             }
@@ -557,13 +565,25 @@ namespace MainApplication.ViewModels
             _checking = true;
             try
             {
-                if (!File.Exists(_currentEditFilePath))
-                    return true;
-                var disk = File.ReadAllText(_currentEditFilePath);
+                string? disk;
+                using (var snapshot = new WorkspaceTransaction(_currentFilePath!))
+                {
+                    if (snapshot.Original != _formalContents)
+                    {
+                        ReportFormalConflict();
+                        return false;
+                    }
+                    disk = snapshot.Draft;
+                }
                 if (disk == _editContents)
                 {
                     _deferredContents = null;
                     return true;
+                }
+                if (disk == null)
+                {
+                    StatusBar.FailOperation("編集作業ファイルが外部で削除されました。自動保存を保留しました。再度開くか別名で保存してください。");
+                    return false;
                 }
                 if (automatic && disk == _deferredContents)
                     return false;
@@ -572,6 +592,11 @@ namespace MainApplication.ViewModels
                 RefreshDirtyState();
                 var reload = ConfirmExternalReload?.Invoke(IsDirty);
                 using var transaction = new WorkspaceTransaction(_currentFilePath!);
+                if (transaction.Original != _formalContents)
+                {
+                    ReportFormalConflict();
+                    return false;
+                }
                 if (reload == null || disk != transaction.Draft)
                     return false;
                 if (reload.Value)
@@ -602,8 +627,11 @@ namespace MainApplication.ViewModels
             }
         }
 
+        private void ReportFormalConflict() => StatusBar.FailOperation(
+            "正式ファイルが外部で更新されました。自動保存を保留しました。再度開くか別名で保存してください。");
+
         /// <summary>
-        /// 編集作業ファイルを削除する。
+        /// 自分の版と一致する編集作業ファイルだけを削除する。
         /// </summary>
         private void DeleteEditFile()
         {
@@ -615,8 +643,17 @@ namespace MainApplication.ViewModels
             try
             {
                 using var transaction = new WorkspaceTransaction(_currentFilePath!);
+                if (transaction.Original != _formalContents)
+                {
+                    ReportFormalConflict();
+                    return;
+                }
                 if (transaction.Draft == _editContents)
+                {
                     transaction.DiscardDraft();
+                    _editContents = null;
+                    _deferredContents = null;
+                }
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or System.Text.Json.JsonException or FormatException)
             {
