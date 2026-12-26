@@ -35,8 +35,8 @@ public sealed class ExternalUpdatePreview
             $"画面のみ {Count(ChangeKind.LocalOnly)}　外部のみ {Count(ChangeKind.ExternalOnly)}　" +
             $"双方同一 {Count(ChangeKind.SameChange)}　順序要確認 {Count(ChangeKind.OrderReview)}");
         Impact = (dirty ? "画面に未保存の変更があります。" : "") +
-            "差分は部分マージの可否を保証しません。外部版を採用すると画面の変更とUndo履歴を失います。" +
-            "画面で上書きすると外部の変更を失います。並び順も選択した版に置き換わります。保留中は自動保存を停止します。";
+            "部分マージは取り込みの可否を確認してください。外部版の採用で画面の変更とUndo履歴を、画面で上書きすると外部の変更を失います。順序も選択版になります。\n" +
+            "両方を残す：保留 → ファイル → 名前を付けて保存（別ファイル名）。保留中は自動保存を停止します。";
     }
 
     private static string Describe(IReadOnlyList<ImportTarget> targets)

@@ -24,7 +24,7 @@
                      MaxHeight="72" Padding="3" AutomationProperties.Name="差分の概要"/>
         </StackPanel>
         <StackPanel DockPanel.Dock="Bottom">
-            <TextBlock Text="{Binding Impact}" TextWrapping="Wrap" Margin="0,12,0,10"/>
+            <TextBlock x:Name="ImpactText" Text="{Binding Impact}" TextWrapping="Wrap" Margin="0,12,0,10"/>
             <TextBox x:Name="ImportSummaryText" Text="{Binding ImportSummary, Mode=OneWay}" MaxHeight="60"
                      Padding="3" Margin="0,0,0,6" AutomationProperties.Name="進捗取り込みの対象と結果"/>
             <WrapPanel HorizontalAlignment="Right">

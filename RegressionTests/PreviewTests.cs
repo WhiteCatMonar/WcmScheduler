@@ -46,6 +46,7 @@ internal static partial class Program
             entries.Single(x => x.Id == Key(6)).Local.GetProperty("parent").GetGuid() == first &&
             entries.Single(x => x.Id == Key(7)).External.GetProperty("parent").GetGuid() == second,
             "independent evidence on same-named tasks stays attached to distinct IDs");
+        WorkspaceFileDialogTests(folder);
         PreviewLayout(entries);
         LongPreviewSummary(entries);
         remote = Copy();
@@ -95,6 +96,22 @@ internal static partial class Program
         PreviewDecisionTests(Path.Combine(folder, "preview.json"));
     }
 
+    private static void WorkspaceFileDialogTests(string folder)
+    {
+        var directory = Path.GetFullPath(Path.Combine(folder, "dialog-current"));
+        Directory.CreateDirectory(directory);
+        var current = Path.Combine(directory, "schedule.json");
+        var open = WorkspaceFileDialogs.Open(current);
+        var save = WorkspaceFileDialogs.SaveAs(current);
+        Check(open.InitialDirectory == directory && save.InitialDirectory == directory &&
+              open.Filter == save.Filter && string.IsNullOrEmpty(save.FileName),
+            "file dialogs start in current workspace without preselecting an overwrite");
+        foreach (var path in new string?[] { null, "", "relative.json", Path.Combine(directory, "missing", "schedule.json") })
+            Check(WorkspaceFileDialogs.Open(path).InitialDirectory == "" &&
+                  WorkspaceFileDialogs.SaveAs(path).InitialDirectory == "",
+                "file dialogs use system fallback for absent or invalid workspace");
+    }
+
     private static void PreviewLayout(IReadOnlyList<WorkspaceChange> entries)
     {
         var model = new ExternalUpdatePreview(entries, true);
@@ -113,6 +130,12 @@ internal static partial class Program
         Check(values.Count == 3 && values.All(t => t.ActualWidth > 80 && t.ActualHeight > 30) &&
             values.Any(t => t.Text.Contains("外部で確認") && t.Text.Contains("MCP") && t.Text.Contains("再検証")),
             "narrow WPF selection shows three values and evidence");
+        var impact = Descendants(view).OfType<TextBlock>().Single(t => t.Name == "ImpactText");
+        Check(impact.Text.Contains("保留 → ファイル → 名前を付けて保存（別ファイル名）") &&
+              impact.Text.Contains("自動保存を停止") && impact.Visibility == Visibility.Visible &&
+              impact.ActualHeight > 0 &&
+              impact.TranslatePoint(new Point(0, impact.ActualHeight), view).Y <= size.Height,
+            "narrow preview shows the route to preserve both workspaces");
         var buttons = Descendants(view).OfType<Button>().Where(b => b.Content is string).ToList();
         Check(buttons.All(b => b.ActualWidth > 36 && b.ActualHeight > 15 &&
             b.TranslatePoint(new Point(b.ActualWidth, b.ActualHeight), view).Y <= size.Height),

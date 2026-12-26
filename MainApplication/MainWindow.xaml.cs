@@ -88,13 +88,10 @@ namespace MainApplication
         /// </summary>
         private void OnRequestLoad()
         {
-            var dialog = new Microsoft.Win32.OpenFileDialog
-            {
-                Filter = "JSON ファイル (*.json)|*.json"
-            };
+            var dialog = Views.WorkspaceFileDialogs.Open(SchedulerVM.CurrentFilePath);
 
             var pending = SchedulerVM.Overview.Editor;
-            if (dialog.ShowDialog() == true && SchedulerVM.PrepareToLeave(AskAboutEntry))
+            if (dialog.ShowDialog(this) == true && SchedulerVM.PrepareToLeave(AskAboutEntry))
             {
                 var current = SchedulerVM.CheckExternalChanges();
                 if (!current && !ConfirmConflictRecovery())
@@ -178,12 +175,9 @@ namespace MainApplication
         /// <returns>保存に成功した場合はtrue。</returns>
         private bool ShowSaveAsDialog()
         {
-            var dialog = new Microsoft.Win32.SaveFileDialog
-            {
-                Filter = "JSON ファイル (*.json)|*.json"
-            };
+            var dialog = Views.WorkspaceFileDialogs.SaveAs(SchedulerVM.CurrentFilePath);
 
-            if (dialog.ShowDialog() == true)
+            if (dialog.ShowDialog(this) == true)
             {
                 return SchedulerVM.SaveAs(dialog.FileName);
             }
