@@ -25,6 +25,10 @@ namespace MainApplication.Views.ProjectEditor.GanttChart
             InitializeComponent();
             Loaded += GanttChartView_Loaded;
             DataContextChanged += GanttChartView_DataContextChanged;
+            // Direct scrollbar, keyboard and pointer actions take precedence
+            // over a queued restoration.
+            PreviewMouseDown += (_, _) => (DataContext as GanttChartViewModel)?.CancelViewportRestore();
+            PreviewKeyDown += (_, _) => (DataContext as GanttChartViewModel)?.CancelViewportRestore();
         }
 
         /// <summary>
@@ -38,8 +42,20 @@ namespace MainApplication.Views.ProjectEditor.GanttChart
             if (DataContext is not GanttChartViewModel viewModel) return;
             var resumed = viewModel.ResumeViewport();
             if (viewModel.HasPendingTaskScroll)
+            {
+                viewModel.CancelViewportRestore();
                 ScrollToRequestedTask();
-            else if (!resumed)
+            }
+            else if (resumed)
+            {
+                // Wait for the queued background refresh and size changes.
+                Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    if (ReferenceEquals(DataContext, viewModel))
+                        viewModel.CompleteViewportRestore();
+                }), DispatcherPriority.ContextIdle);
+            }
+            else
                 ScrollToToday();
         }
 

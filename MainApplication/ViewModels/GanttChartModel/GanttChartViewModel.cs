@@ -36,6 +36,7 @@ namespace MainApplication.ViewModels.GanttChartModel
         private double _verticalOffset;
         private bool _isViewportInitialized;
         private bool _keepQueuedViewport;
+        private (double Horizontal, double Vertical)? _pendingViewportRestore;
         private int _scrollToTodayRequestCount;
         private bool _isRefreshing;
         private bool _isRefreshQueued;
@@ -357,19 +358,36 @@ namespace MainApplication.ViewModels.GanttChartModel
             Refresh(false);
             // Preserve the leftmost date if the new schedule starts on another day.
             var shift = previous.TimelineStartDate.DayNumber - TimelineStartDate.DayNumber;
-            HorizontalOffset = previous.HorizontalOffset + shift * DayWidth;
-            VerticalOffset = previous.VerticalOffset;
+            var horizontal = previous.HorizontalOffset + shift * DayWidth;
+            var vertical = previous.VerticalOffset;
+            HorizontalOffset = horizontal;
+            VerticalOffset = vertical;
+            // A replacement view may briefly report a larger viewport during
+            // layout. Its clamped offsets must not erase the restore target.
+            _pendingViewportRestore = (horizontal, vertical);
         }
 
         // Loading a restored chart must not jump to today, including when the
         // editor tab has already queued its first background refresh.
         internal bool ResumeViewport()
         {
-            if (!KeepViewport) return false;
+            // Nested tab templates can load more than once before layout
+            // settles. Do not turn a second Loaded into a jump to today.
+            if (!KeepViewport && _pendingViewportRestore == null) return false;
             KeepViewport = false;
-            _keepQueuedViewport = _isRefreshQueued;
+            _keepQueuedViewport |= _isRefreshQueued;
             return true;
         }
+
+        internal void CompleteViewportRestore()
+        {
+            if (_pendingViewportRestore is not { } target) return;
+            _pendingViewportRestore = null;
+            HorizontalOffset = target.Horizontal;
+            VerticalOffset = target.Vertical;
+        }
+
+        internal void CancelViewportRestore() => _pendingViewportRestore = null;
 
         /// <summary>
         /// ガントチャート表示を更新する
@@ -497,6 +515,7 @@ namespace MainApplication.ViewModels.GanttChartModel
         /// <param name="verticalDelta">縦方向移動量</param>
         public void ScrollBy(double horizontalDelta, double verticalDelta)
         {
+            CancelViewportRestore();
             HorizontalOffset += horizontalDelta;
             VerticalOffset += verticalDelta;
         }
@@ -508,6 +527,7 @@ namespace MainApplication.ViewModels.GanttChartModel
         /// <param name="anchorX">拡縮基準の表示領域内X座標</param>
         public void ZoomHorizontal(double factor, double anchorX)
         {
+            CancelViewportRestore();
             var oldDayWidth = DayWidth;
             var newDayWidth = Clamp(oldDayWidth * factor, 24.0, 240.0);
             if (Math.Abs(oldDayWidth - newDayWidth) < 0.1)
@@ -541,6 +561,7 @@ namespace MainApplication.ViewModels.GanttChartModel
         /// <param name="node">表示対象ノード</param>
         public void ScrollToTask(TaskNodeViewModel node)
         {
+            CancelViewportRestore();
             var task = Tasks.FirstOrDefault(task => ReferenceEquals(task.Node, node));
             if (task == null)
             {
@@ -762,6 +783,7 @@ namespace MainApplication.ViewModels.GanttChartModel
         /// </summary>
         public void ScrollToToday()
         {
+            CancelViewportRestore();
             HorizontalOffset = TodayHorizontalOffset;
         }
 

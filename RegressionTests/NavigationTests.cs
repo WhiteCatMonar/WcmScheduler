@@ -188,5 +188,68 @@ internal static partial class Program
         Check(!draft.RequiresReview && draft.Evidence == "継続中" && vm.SelectedTab == vm.Tabs[0] &&
             vm.TeamProjects.SelectedProject?.DependencyEditor.Nodes.SelectedNode?.NodeGuid == Id(23),
             "review and return retain the reloaded diagram selection");
+        RestoredGanttLayout(folder);
+    }
+
+    private static void RestoredGanttLayout(string folder)
+    {
+        var root = new RootSaveDataModel();
+        var projectId = Guid.Parse("81760000-0000-0000-0000-000000000001");
+        ProjectChanges.AddProject(root, projectId, "架空の予定表");
+        var today = DateTime.Today;
+        for (var i = 0; i < 20; i++)
+        {
+            var id = Guid.Parse($"81760000-0000-0000-0000-{i + 10:D12}");
+            ProjectChanges.AddTask(root, projectId, id, $"架空 {i + 1:D2}");
+            var node = root.Projects[0].TaskEditor.Nodes.Last();
+            node.Details.StartDateTime = today.AddDays(i - 10).AddHours(9);
+            node.Details.EndDateTime = today.AddDays(i - 9).AddHours(9);
+        }
+        var path = Path.Combine(folder, "gantt-restore.json");
+        var codec = new JsonSerializerService();
+        File.WriteAllText(path, codec.Serialize(root));
+        var vm = new SchedulerViewModel();
+        vm.ConfirmExternalReload += _ => ExternalDecision.ImportProgress;
+        Check(vm.LoadFromFile(path), "gantt restore fixture");
+        var project = vm.TeamProjects.SelectedProject!;
+        project.SelectedEditorTabIndex = 1;
+        var chart = project.GanttChart;
+        chart.Refresh();
+        chart.SetViewportChartWidth(556);
+        chart.SetViewportChartHeight(163);
+        chart.HorizontalOffset = 720;
+        chart.VerticalOffset = 797;
+        Console.WriteLine($"Gantt fixture: height={chart.ChartHeight} h={chart.HorizontalOffset} v={chart.VerticalOffset}");
+        Check(chart.ChartHeight == 960 && chart.HorizontalOffset == 720 && chart.VerticalOffset == 797,
+            "original gantt bottom viewport");
+        ProjectProgress.Record(root, projectId, Guid.Parse("81760000-0000-0000-0000-000000000029"),
+            new(Guid.Parse("81760000-0000-0000-0000-000000000099"), 35, "架空試験",
+                DateTimeOffset.Parse("2024-01-01T00:00:00Z"), "再試験", "MCP"));
+        File.WriteAllText(ProjectStore.EditPath(path), codec.Serialize(root));
+        vm.CheckExternalChanges();
+        var restored = vm.TeamProjects.SelectedProject!.GanttChart;
+        Check(restored != chart && restored.HorizontalOffset == 720 && restored.VerticalOffset == 797,
+            "import stages original viewport before layout");
+        var view = new MainApplication.Views.ProjectEditor.GanttChart.GanttChartView { DataContext = restored };
+        // WPF can publish a temporarily larger viewport while the replacement
+        // visual tree is being built, then settle back to the original size.
+        restored.SetViewportChartWidth(1200);
+        restored.SetViewportChartHeight(262);
+        view.RaiseEvent(new RoutedEventArgs(FrameworkElement.LoadedEvent));
+        // Nested tab templates can raise Loaded twice before queued restoration.
+        view.RaiseEvent(new RoutedEventArgs(FrameworkElement.LoadedEvent));
+        restored.SetViewportChartWidth(556);
+        restored.SetViewportChartHeight(163);
+        var frame = new System.Windows.Threading.DispatcherFrame();
+        System.Windows.Threading.Dispatcher.CurrentDispatcher.BeginInvoke(
+            System.Windows.Threading.DispatcherPriority.ApplicationIdle, new Action(() => frame.Continue = false));
+        System.Windows.Threading.Dispatcher.PushFrame(frame);
+        Check(restored.HorizontalOffset == 720 && restored.VerticalOffset == 797,
+            "restore viewport after transient larger layout and queued refresh");
+        restored.ScrollBy(-100, -100);
+        restored.SetViewportChartHeight(262);
+        restored.SetViewportChartHeight(163);
+        Check(restored.HorizontalOffset == 620 && restored.VerticalOffset == 697,
+            "normal scrolling after restoration does not reapply the old position");
     }
 }
