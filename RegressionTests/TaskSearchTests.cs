@@ -140,6 +140,41 @@ internal static partial class Program
         var grid = Descendants(view).OfType<DataGrid>().Last();
         Check(grid.Items.Count == 1 && grid.ActualHeight >= 85 && vm.SelectedTask == null &&
             grid.Columns.Any(c => c.Header.ToString() == "タスクID"), "WPF filtering leaves different row unselected");
+        var recordButton = Descendants(view).OfType<Button>().Single(b =>
+            System.Windows.Automation.AutomationProperties.GetAutomationId(b) == "BeginProgress");
+        Check(recordButton.Content.ToString()!.Contains("_E") &&
+            ReferenceEquals(recordButton.Command, vm.BeginEntryCommand) && !recordButton.IsEnabled,
+            "progress access key uses the same guarded command");
+        using (var inputSource = new System.Windows.Interop.HwndSource(
+            new System.Windows.Interop.HwndSourceParameters("WcmScheduler keyboard regression") { WindowStyle = 0, Width = 1, Height = 1 }))
+        {
+            var cell = Descendants(grid).OfType<DataGridCell>().First(c => ReferenceEquals(c.DataContext, vm.Tasks[0]));
+            var key = new System.Windows.Input.KeyEventArgs(System.Windows.Input.Keyboard.PrimaryDevice,
+                inputSource, 0, System.Windows.Input.Key.Space)
+            { RoutedEvent = System.Windows.Input.Keyboard.PreviewKeyDownEvent };
+            cell.RaiseEvent(key);
+            view.Dispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+            Check(key.Handled && vm.SelectedTask?.Item.TaskId == TaskId(2).ToString() && recordButton.IsEnabled,
+                "explicit Space selects the focused single result, not the hidden bookmark");
+            recordButton.Command.Execute(null);
+            Check(vm.Editor?.Target.Contains(TaskId(2).ToString()) == true,
+                "keyboard-selected result opens the exact progress editor");
+            vm.Editor!.CancelCommand.Execute(null);
+            view.UpdateLayout();
+            vm.ClearCommand.Execute(null);
+            vm.SelectedTask = vm.Tasks.Single(t => t.Item.TaskId == TaskId(5).ToString());
+            box.Text = "build-0002";
+            view.UpdateLayout();
+            Check(vm.SelectedTask == null && !recordButton.Command.CanExecute(null), "refiltering still requires explicit selection");
+            cell = Descendants(grid).OfType<DataGridCell>().First(c => ReferenceEquals(c.DataContext, vm.Tasks[0]));
+            key = new System.Windows.Input.KeyEventArgs(System.Windows.Input.Keyboard.PrimaryDevice,
+                inputSource, 0, System.Windows.Input.Key.Enter)
+            { RoutedEvent = System.Windows.Input.Keyboard.PreviewKeyDownEvent };
+            cell.RaiseEvent(key);
+            view.Dispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+            Check(key.Handled && vm.SelectedTask?.Item.TaskId == TaskId(2).ToString(),
+                "explicit Enter selects the correct filtered result");
+        }
         vm.ClearCommand.Execute(null);
         Check(box.Text == "" && grid.Items.Count == 250, "clear restores scoped WPF list");
         var scope = Descendants(view).OfType<CheckBox>().Single(c => c.Content?.ToString() == "全プロジェクト");
