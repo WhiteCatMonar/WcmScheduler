@@ -101,8 +101,12 @@ internal static partial class Program
         var horizontal = (System.Windows.Controls.Primitives.ScrollBar?)view.FindName("HorizontalChartScrollBar");
         var vertical = (System.Windows.Controls.Primitives.ScrollBar?)view.FindName("VerticalChartScrollBar");
         Check(horizontal != null && vertical != null && horizontal.Focusable && vertical.Focusable &&
-              horizontal.IsEnabled && vertical.IsEnabled,
+              horizontal.IsEnabled && vertical.IsEnabled && horizontal.IsTabStop && vertical.IsTabStop,
             "Gantt exposes independently focusable scroll controls");
+        var focusVisual = view.FindResource("ChartScrollFocusVisual");
+        Check(ReferenceEquals(horizontal!.FocusVisualStyle, focusVisual) &&
+              ReferenceEquals(vertical!.FocusVisualStyle, focusVisual),
+            "Gantt scrollbars show a shared keyboard focus indicator");
         horizontal!.SetCurrentValue(System.Windows.Controls.Primitives.RangeBase.ValueProperty, 90.0);
         vertical!.SetCurrentValue(System.Windows.Controls.Primitives.RangeBase.ValueProperty, 96.0);
         Check(chart.HorizontalOffset == 90 && chart.VerticalOffset == 96 &&

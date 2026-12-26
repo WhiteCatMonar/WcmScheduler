@@ -5,6 +5,16 @@
              xmlns:gantt="clr-namespace:MainApplication.ViewModels.GanttChartModel"
              xmlns:dependencyModel="clr-namespace:MainApplication.ViewModels.DependencyEditorModel">
     <UserControl.Resources>
+        <Style x:Key="ChartScrollFocusVisual" TargetType="Control">
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Control">
+                        <Rectangle Margin="1" Stroke="{DynamicResource {x:Static SystemColors.HighlightBrushKey}}"
+                                   StrokeThickness="2" StrokeDashArray="2 1"/>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
         <DrawingBrush x:Key="GanttNonWorkingHatchBrush"
                       Viewport="0,0,20,20"
                       ViewportUnits="Absolute"
@@ -757,7 +767,9 @@
                            SmallChange="{Binding DayWidth}"
                            LargeChange="{Binding HorizontalViewportSize}"
                            IsEnabled="{Binding CanScrollHorizontally}"
-                           Focusable="True"
+                           Focusable="True" IsTabStop="True"
+                           FocusVisualStyle="{StaticResource ChartScrollFocusVisual}"
+                           PreviewMouseLeftButtonDown="ChartScrollBar_PreviewMouseLeftButtonDown"
                            AutomationProperties.Name="ガント横スクロール"/>
                 <ScrollBar x:Name="VerticalChartScrollBar"
                            Grid.Row="1" Grid.Column="2"
@@ -768,7 +780,9 @@
                            SmallChange="{Binding RowHeight}"
                            LargeChange="{Binding VerticalViewportSize}"
                            IsEnabled="{Binding CanScrollVertically}"
-                           Focusable="True"
+                           Focusable="True" IsTabStop="True"
+                           FocusVisualStyle="{StaticResource ChartScrollFocusVisual}"
+                           PreviewMouseLeftButtonDown="ChartScrollBar_PreviewMouseLeftButtonDown"
                            AutomationProperties.Name="ガント縦スクロール"/>
 
                 <TextBlock Grid.Row="1"

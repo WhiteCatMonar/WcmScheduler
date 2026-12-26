@@ -4,6 +4,7 @@ using System.Windows;
 using System.Windows.Threading;
 using MainApplication.ViewModels.GanttChartModel;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using MainApplication.Helpers;
 using MainApplication.ViewModels.ProjectModel;
 
@@ -29,6 +30,14 @@ namespace MainApplication.Views.ProjectEditor.GanttChart
             // over a queued restoration.
             PreviewMouseDown += (_, _) => (DataContext as GanttChartViewModel)?.CancelViewportRestore();
             PreviewKeyDown += (_, _) => (DataContext as GanttChartViewModel)?.CancelViewportRestore();
+        }
+
+        // A scrollbar's thumb/track need not take keyboard focus by default.
+        // Focus the bar when clicked, without consuming mouse scrolling or dragging.
+        private void ChartScrollBar_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+        {
+            if (sender is ScrollBar bar)
+                bar.Focus();
         }
 
         /// <summary>
