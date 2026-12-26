@@ -6,9 +6,62 @@ using System.IO;
 
 internal static partial class Program
 {
+    private static void CalendarPauseRecalculation(string folder)
+    {
+        var vm = new SchedulerViewModel();
+        var team = vm.TeamSettings;
+        var project = vm.TeamProjects.Projects.Single();
+        var member = new TeamMemberViewModel
+        {
+            PrimaryName = "架空担当",
+            SundayWorkTimeMinutes = 0, SaturdayWorkTimeMinutes = 0,
+            MondayWorkTimeMinutes = 240, TuesdayWorkTimeMinutes = 240,
+            WednesdayWorkTimeMinutes = 240, ThursdayWorkTimeMinutes = 240,
+            FridayWorkTimeMinutes = 240, SpecialHolidayWorkTimeMinutes = 0
+        };
+        // Friday 25 is a holiday. Monday consumes 240 minutes,
+        // then Tuesday consumes 60 minutes (or 180 with a two-hour pause).
+        var friday = new DateTime(2026, 12, 25);
+        var sunday = new DateTime(2026, 12, 27);
+        var monday = new DateTime(2026, 12, 28);
+        var tuesday = new DateTime(2026, 12, 29);
+        team.Members.Add(member);
+        team.SpecialHolidays.Add(DateOnly.FromDateTime(friday));
+        project.DependencyEditor.Nodes.AddNode();
+        var detail = project.DependencyEditor.Nodes.Nodes.Single().Detail;
+        detail.AssigneeMemberId = member.MemberId;
+        detail.StartDateTime = friday;
+        detail.WorkEstimateMinutes = 300;
+        void Expect(DateTime end, double width, string label)
+        {
+            var chart = vm.TeamProjects.Projects.Single().GanttChart;
+            chart.Refresh();
+            var row = chart.Tasks.Single();
+            Check(row.HasSchedule && !row.HasWarning && row.StartDateTime == friday &&
+                  row.EndDateTime == end && Math.Abs(row.ScheduleBarWidth - width) < 0.000001 &&
+                  row.Node.Detail.EndDateTime == null, label);
+        }
+
+        Expect(tuesday.AddHours(1), 291, "300-minute estimate crosses holiday and weekend");
+        var pause = detail.CreateSuspensionPeriod(sunday.AddHours(10), sunday.AddHours(12));
+        detail.SuspensionPeriods.Add(pause);
+        Expect(tuesday.AddHours(1), 291, "pause entirely in nonworking day does not delay estimate");
+        pause.EndDateTime = monday.AddHours(3);
+        Expect(tuesday.AddHours(4), 300, "pause crosses into the first three working hours");
+        pause.StartDateTime = monday.AddHours(1);
+        Expect(tuesday.AddHours(3), 297, "two-hour working pause delays the estimated end by two hours");
+        var path = Path.Combine(folder, "calendar-pause.json");
+        Check(vm.SaveAs(path) && vm.LoadFromFile(path) && !vm.IsDirty, "estimated calendar saves and reloads");
+        Expect(tuesday.AddHours(3), 297, "estimated end recalculates after formal reload");
+        var restored = vm.TeamProjects.Projects.Single().DependencyEditor.Nodes.Nodes.Single().Detail;
+        restored.DeleteSuspensionPeriod(restored.SuspensionPeriods.Single());
+        Expect(tuesday.AddHours(1), 291, "removing a working pause restores the original estimated end");
+    }
+
     private static void BoundaryTests(string folder)
     {
         ConcurrentFormalTests(folder);
+        CalendarPauseRecalculation(folder);
         var vm = new SchedulerViewModel();
         var team = vm.TeamSettings;
         var project = vm.TeamProjects.Projects.Single();
