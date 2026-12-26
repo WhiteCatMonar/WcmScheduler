@@ -124,12 +124,28 @@ internal static partial class Program
               ((TranslateTransform)rowsCanvas.RenderTransform).Y == -96,
             "Gantt header and fixed task rows translate with body");
 
+        var assigneeChips = (ScrollViewer)view.FindName("AssigneeFilterScroll");
+        var collaboratorChips = (ScrollViewer)view.FindName("CollaboratorFilterScroll");
+        var chartBody = (Border)view.FindName("ChartBodyViewport");
+        void Layout(double width)
+        {
+            var size = new Size(width, 480);
+            view.Measure(size);
+            view.Arrange(new Rect(size));
+            view.UpdateLayout();
+        }
+
         var filters = chart.DisplaySettings;
         try
         {
             for (var i = 0; i < 12; i++)
                 scheduler.TeamSettings.Members.Add(new() { PrimaryName = "架空メンバー番号 " + i });
             chart.Refresh();
+            Layout(620);
+            var emptyHeight = chartBody.ActualHeight;
+            Check(assigneeChips.Visibility == Visibility.Collapsed &&
+                  collaboratorChips.Visibility == Visibility.Collapsed,
+                "Gantt unselected member filter lists do not reserve space");
             for (var i = 0; i < 8; i++)
             {
                 filters.SelectedAssigneeFilterCandidate = filters.AvailableAssigneeFilterItems.First();
@@ -142,12 +158,27 @@ internal static partial class Program
             Check(filters.SelectedAssigneeFilterItems.Count == 8 && chips.ViewportWidth >= 200 &&
                   chips.ExtentWidth > chips.ViewportWidth,
                 "Gantt eight selected members remain list-scrollable at narrow width");
+            Check(assigneeChips.Visibility == Visibility.Visible &&
+                  collaboratorChips.Visibility == Visibility.Collapsed,
+                "Gantt member filter lists expand independently");
+            filters.SelectedCollaboratorFilterCandidate = filters.AvailableCollaboratorFilterItems.First();
+            filters.AddCollaboratorFilterCommand.Execute(null);
+            Layout(620);
+            Check(collaboratorChips.Visibility == Visibility.Visible &&
+                  emptyHeight - chartBody.ActualHeight >= 40,
+                "Gantt selected filters expand and unselected filters reclaim chart height");
             var removal = Descendants(chips).OfType<Button>().First(b => b.Content is string label && label == "削除");
             var id = ((MainApplication.ViewModels.GanttChartModel.GanttMemberFilterItemViewModel)removal.CommandParameter).MemberId;
             Check(removal.Command != null && removal.Command.CanExecute(removal.CommandParameter), "Gantt filter chip exposes removal");
             removal.Command!.Execute(removal.CommandParameter);
             Check(filters.SelectedAssigneeFilterItems.Count == 7 && filters.SelectedAssigneeFilterItems.All(m => m.MemberId != id),
                 "Gantt filter chip removes only that member");
+            filters.ClearFiltersCommand.Execute(null);
+            Layout(620);
+            Check(assigneeChips.Visibility == Visibility.Collapsed &&
+                  collaboratorChips.Visibility == Visibility.Collapsed &&
+                  Math.Abs(chartBody.ActualHeight - emptyHeight) <= 1,
+                "Gantt clearing member filters restores the empty chart height");
         }
         finally
         {

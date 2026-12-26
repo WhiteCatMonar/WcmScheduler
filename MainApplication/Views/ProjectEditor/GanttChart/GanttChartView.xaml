@@ -251,6 +251,15 @@
                                       Height="40"
                                       HorizontalScrollBarVisibility="Auto"
                                       VerticalScrollBarVisibility="Disabled">
+                            <ScrollViewer.Style>
+                                <Style TargetType="ScrollViewer">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding DisplaySettings.SelectedAssigneeFilterItems.Count}" Value="0">
+                                            <Setter Property="Visibility" Value="Collapsed"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </ScrollViewer.Style>
                             <ItemsControl ItemsSource="{Binding DisplaySettings.SelectedAssigneeFilterItems}">
                                 <ItemsControl.ItemsPanel>
                                     <ItemsPanelTemplate>
@@ -316,6 +325,15 @@
                                       Height="40"
                                       HorizontalScrollBarVisibility="Auto"
                                       VerticalScrollBarVisibility="Disabled">
+                            <ScrollViewer.Style>
+                                <Style TargetType="ScrollViewer">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding DisplaySettings.SelectedCollaboratorFilterItems.Count}" Value="0">
+                                            <Setter Property="Visibility" Value="Collapsed"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </ScrollViewer.Style>
                             <ItemsControl ItemsSource="{Binding DisplaySettings.SelectedCollaboratorFilterItems}">
                                 <ItemsControl.ItemsPanel>
                                     <ItemsPanelTemplate>
