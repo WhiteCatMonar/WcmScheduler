@@ -36,7 +36,7 @@ try {
 
     # Framework-dependent build uses the OS-installed, patched .NET 10 Desktop Runtime.
     # Offline mode is for an already-populated, trusted NuGet package cache.
-    $restore = @('--runtime', 'win-x64', '-p:SelfContained=false')
+    $restore = @('-p:SelfContained=false', '-p:PlatformTarget=x64', '-p:UseAppHost=true')
     if ($OfflinePackageCache) {
         $cache = (Resolve-Path -LiteralPath $OfflinePackageCache).Path
         $restore += @('--source', $cache, '-p:NuGetAudit=false')
@@ -46,8 +46,22 @@ try {
         $folder = if ($project -eq 'MainApplication') { 'gui' } else { 'mcp' }
         Invoke-Checked { dotnet restore $projectFile @restore }
         Invoke-Checked {
-            dotnet publish $projectFile -c Release -r win-x64 --self-contained false --no-restore -p:ContinuousIntegrationBuild=true -p:DebugType=None -p:DebugSymbols=false "-p:PathMap=$repo=/_/" -o (Join-Path $stage $folder)
+            dotnet publish $projectFile -c Release --self-contained false --no-restore -p:PlatformTarget=x64 -p:UseAppHost=true -p:ContinuousIntegrationBuild=true -p:DebugType=None -p:DebugSymbols=false "-p:PathMap=$repo=/_/" -o (Join-Path $stage $folder)
         }
+    }
+
+    # The portable FDD apphost is generated for the Windows SDK host. Confirm both executable
+    # PE machine fields (AMD64 = 0x8664) instead of pulling RID-specific runtime packs.
+    foreach ($exe in @('gui/MainApplication.exe','mcp/SchedulerMcp.exe')) {
+        $reader = [IO.BinaryReader]::new([IO.File]::OpenRead((Join-Path $stage $exe)))
+        try {
+            if ($reader.ReadUInt16() -ne 0x5a4d) { throw "Not a PE executable: $exe" }
+            $reader.BaseStream.Position = 0x3c
+            $reader.BaseStream.Position = $reader.ReadUInt32()
+            if ($reader.ReadUInt32() -ne 0x4550 -or $reader.ReadUInt16() -ne 0x8664) {
+                throw "Not a Windows x64 executable: $exe"
+            }
+        } finally { $reader.Dispose() }
     }
 
     # Explicit allowlist: runtime binaries; public documentation; fictional examples only.
