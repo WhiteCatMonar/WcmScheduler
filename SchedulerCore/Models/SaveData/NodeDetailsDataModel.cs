@@ -64,6 +64,11 @@ namespace SchedulerCore.Models.SaveData
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public List<ProgressEntry>? ProgressHistory { get; set; }
 
+        /// <summary>作業の観測履歴。検証済み進捗・計画状態とは独立。</summary>
+        [JsonPropertyName("work-history")]
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public List<WorkEventEntry>? WorkHistory { get; set; }
+
         [JsonPropertyName("comment")]
         public string? Comment { get; set; }
     }

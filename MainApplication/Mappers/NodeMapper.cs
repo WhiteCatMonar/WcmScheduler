@@ -43,6 +43,7 @@ namespace MainApplication.Mappers
                         })
                     ],
                     ProgressHistory = vm.Detail.ProgressHistory?.ToList(),
+                    WorkHistory = vm.Detail.WorkHistory?.ToList(),
                     Comment = vm.Detail.Comment
                 },
 
@@ -81,6 +82,7 @@ namespace MainApplication.Mappers
             loadedNode.Detail.EndDateTime = data.Details.EndDateTime;
             loadedNode.Detail.WorkEstimateMinutes = data.Details.WorkEstimateMinutes;
             loadedNode.Detail.ProgressHistory = data.Details.ProgressHistory?.ToArray();
+            loadedNode.Detail.WorkHistory = data.Details.WorkHistory?.ToArray();
             loadedNode.Detail.Comment = data.Details.Comment;
             foreach (var period in data.Details.SuspensionPeriods)
             {

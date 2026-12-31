@@ -94,13 +94,16 @@ internal static class ComparisonIndex
             };
             index.Add(taskId, task);
             task.Include(node, "id", "details");
-            task.Include(detail, "progress-history");
+            task.Include(detail, "progress-history", "work-history");
             task.Fields["predecessors"] = JsonSerializer.SerializeToElement(predecessors[taskId]);
-            var entries = detail.TryGetProperty("progress-history", out var history) &&
-                history.ValueKind == JsonValueKind.Array ? history.EnumerateArray().ToArray() : [];
-            task.Order["progress-history"] = entries.Select(entry => entry.GetProperty("id").GetGuid()).ToArray();
-            foreach (var entry in entries)
-                index.Add(entry.GetProperty("id").GetGuid(), new("progress-history", taskId, path, entry));
+            foreach (var kind in new[] { "progress-history", "work-history" })
+            {
+                var entries = detail.TryGetProperty(kind, out var history) &&
+                    history.ValueKind == JsonValueKind.Array ? history.EnumerateArray().ToArray() : [];
+                task.Order[kind] = entries.Select(entry => entry.GetProperty("id").GetGuid()).ToArray();
+                foreach (var entry in entries)
+                    index.Add(entry.GetProperty("id").GetGuid(), new(kind, taskId, path, entry));
+            }
         }
     }
 }

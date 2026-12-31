@@ -51,6 +51,8 @@ public sealed class TaskSearch
             if (query.Verification.HasValue && query.Verification != verification) return false;
             return string.IsNullOrEmpty(term) || Contains(row.ProjectName) || Contains(task.Name) ||
                 Contains(task.Progress?.Evidence) || Contains(task.Progress?.Remaining) ||
+                Contains(task.WorkEvent?.Actor) || Contains(task.WorkEvent?.State) || Contains(task.WorkEvent?.Evidence) ||
+                Contains(task.WorkEvent?.Remaining) || Contains(task.WorkEvent?.Reference) ||
                 Contains(task.TaskId) || Contains(row.ProjectId.ToString());
         }).ToArray();
     }

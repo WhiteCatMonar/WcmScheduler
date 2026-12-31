@@ -22,7 +22,7 @@ dotnet run --project MainApplication -c Release --no-build
 
 - [画面の操作とショートカット](documentation/operation_manual.adoc)
 - [共同編集と外部の進捗だけを取り込む条件](documentation/collaboration.md)
-- [ローカル MCP の設定・7ツール・通信例](documentation/mcp.md)
+- [ローカル MCP の設定・8ツール・通信例](documentation/mcp.md)
 - [責務と依存方向](documentation/architecture.md)
 - [クリーンビルド、隔離回帰、実画面の受入チェック](documentation/acceptance.md)
 - [保存データ仕様](documentation/save_data.md) と [JSON Schema](documentation/save_data.schema.json)

@@ -44,7 +44,7 @@ internal sealed class Protocol(Workspace workspace)
                 protocolVersion = requested is "2024-11-05" or "2025-03-26" or "2025-06-18" or "2025-11-25"
                     ? requested : "2025-06-18",
                 capabilities = new { tools = new { listChanged = false } },
-                serverInfo = new { name = "WcmScheduler", version = "1.0.0" }
+                serverInfo = new { name = "WcmScheduler", version = "1.1.0" }
             });
         }
 

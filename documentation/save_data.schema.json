@@ -285,6 +285,27 @@
             }
           }
         },
+        "work-history": {
+          "description": "Optional, append-only observed work events; separate from verified progress and schedule state.",
+          "type": ["array", "null"],
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "if": { "properties": { "state": { "not": { "const": "Completed" } } } },
+            "then": { "properties": { "remaining": { "$ref": "#/$defs/nonblank" } } },
+            "required": ["id", "actor", "state", "occurred-at", "evidence", "remaining", "source"],
+            "properties": {
+              "id": { "type": "string", "format": "uuid" },
+              "actor": { "$ref": "#/$defs/nonblank", "description": "Declared actor, not authenticated identity." },
+              "state": { "enum": ["Started", "Updated", "Waiting", "Resumed", "Completed", "Failed"] },
+              "occurred-at": { "description": "Observed instant with explicit UTC offset; must not be in the future.", "type": "string", "format": "date-time", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}([.][0-9]{1,16})?(Z|[+-]((0[0-9]|1[0-3]):[0-5][0-9]|14:00))$" },
+              "evidence": { "$ref": "#/$defs/nonblank" },
+              "remaining": { "type": "string" },
+              "reference": { "anyOf": [{ "$ref": "#/$defs/nonblank" }, { "type": "null" }] },
+              "source": { "enum": ["GUI", "MCP"] }
+            }
+          }
+        },
         "comment": {
           "$ref": "#/$defs/nullable-string",
           "description": "Task comment."

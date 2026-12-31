@@ -33,7 +33,7 @@ public static class WorkspaceComparison
                 var kind = (onScreen, onDisk) switch
                 {
                     (true, true) => Equal(left, right) ? ChangeKind.SameChange : ChangeKind.Conflict,
-                    _ when a == null && item.Type == "progress-history" =>
+                    _ when a == null && (item.Type is "progress-history" or "work-history") =>
                         before.ContainsKey(item.Parent) && (!screen.ContainsKey(item.Parent) || !disk.ContainsKey(item.Parent))
                             ? ChangeKind.Conflict : ChangeKind.IndependentAppend,
                     (true, _) => ChangeKind.LocalOnly,
@@ -44,7 +44,7 @@ public static class WorkspaceComparison
 
             // Whole-object comparison detects deletion vs nested edits, including
             // changes to a child entry. Progress entries are indivisible evidence.
-            if (a == null || b == null || c == null || item.Type == "progress-history" ||
+            if (a == null || b == null || c == null || (item.Type is "progress-history" or "work-history") ||
                 a.Type != b.Type || a.Type != c.Type || a.Parent != b.Parent || a.Parent != c.Parent)
             {
                 CompareValue(item.Type, a?.Whole ?? default, b?.Whole ?? default, c?.Whole ?? default);
@@ -59,7 +59,7 @@ public static class WorkspaceComparison
             {
                 var left = b.Order[key];
                 var right = c.Order[key];
-                var kind = CompareOrder(ids, left, right, key == "progress-history");
+                var kind = CompareOrder(ids, left, right, key is "progress-history" or "work-history");
                 if (kind == null) continue;
                 rows.Add(new(id, item.Target, key + ".order", kind.Value,
                     JsonSerializer.SerializeToElement(ids), JsonSerializer.SerializeToElement(left),

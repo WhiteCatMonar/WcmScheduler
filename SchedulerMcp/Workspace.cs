@@ -61,7 +61,7 @@ internal sealed class Workspace(string formal)
             var offset = (long)(page - 1) * pageSize;
             var tasks = matches.Skip((int)Math.Min(offset, matches.Count)).Take(pageSize)
                 .Select(m => new { m.ProjectId, m.ProjectName, m.Item.TaskId, m.Item.Name,
-                    m.Item.Status, m.Item.Assignee, m.Item.Progress }).ToArray();
+                    m.Item.Status, m.Item.Assignee, m.Item.Progress, m.Item.WorkEvent }).ToArray();
             int? nextPage = offset + pageSize < matches.Count ? page + 1 : null;
             return new { revision, asOf, page, pageSize, total = matches.Count, nextPage, tasks };
         }
@@ -84,6 +84,13 @@ internal sealed class Workspace(string formal)
                     fields["percent"].GetInt32(), Text("evidence"), OffsetTimestamp.Parse(fields["verifiedAt"]),
                     fields["remaining"].GetString() ?? throw new ArgumentException("Expected remaining text"),
                     ProgressEntry.Mcp));
+                break;
+            case "record_work_event":
+                ProjectWorkEvents.Record(root, projectId, Id("taskId"), new(Id("entryId"),
+                    Text("actor"), Text("state"), OffsetTimestamp.Parse(fields["occurredAt"]),
+                    Text("evidence"), fields["remaining"].GetString() ?? throw new ArgumentException("Expected remaining text"),
+                    fields.TryGetValue("reference", out var reference) && reference.ValueKind != JsonValueKind.Null
+                        ? Text("reference") : null, WorkEventEntry.Mcp));
                 break;
             case "update_task":
                 var update = new TaskUpdate(

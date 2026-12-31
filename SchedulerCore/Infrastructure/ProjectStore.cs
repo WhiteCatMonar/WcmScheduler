@@ -60,9 +60,11 @@ public static class ProjectStore
             {
                 foreach (var property in info.Properties)
                 {
-                    property.IsRequired = !(info.Type == typeof(NodeDetailsDataModel) && property.Name == "progress-history") &&
-                        !(info.Type == typeof(ProgressEntry) && property.Name == "source");
-                    if (info.Type == typeof(ProgressEntry) && property.Name == "verified-at")
+                    property.IsRequired = !(info.Type == typeof(NodeDetailsDataModel) && property.Name is "progress-history" or "work-history") &&
+                        !(info.Type == typeof(ProgressEntry) && property.Name == "source") &&
+                        !(info.Type == typeof(WorkEventEntry) && property.Name == "reference");
+                    if ((info.Type == typeof(ProgressEntry) && property.Name == "verified-at") ||
+                        (info.Type == typeof(WorkEventEntry) && property.Name == "occurred-at"))
                         property.CustomConverter = new OffsetTimestampConverter();
                 }
             } }

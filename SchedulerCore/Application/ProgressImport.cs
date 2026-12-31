@@ -4,7 +4,8 @@ using System.Text.Json;
 namespace SchedulerCore.Application;
 
 public sealed record ImportTarget(Guid ProjectId, string? ProjectName, Guid TaskId, string? TaskName,
-    IReadOnlyList<ProgressEntry> Added, int Replayed);
+    IReadOnlyList<ProgressEntry> Added, int Replayed,
+    IReadOnlyList<WorkEventEntry>? AddedWork = null, int ReplayedWork = 0);
 
 public sealed record ProgressImportPlan(RootSaveDataModel? Candidate, IReadOnlyList<ImportTarget> Targets, string? Rejection);
 
@@ -14,6 +15,7 @@ public static class ProgressImport
 {
     private readonly record struct Target(Guid Project, Guid Task);
     private sealed record TaskData(string? ProjectName, NodeDetailsDataModel Details);
+    private sealed record Suffixes(ProgressEntry[] Progress, WorkEventEntry[] Work);
 
     public static ProgressImportPlan Plan(RootSaveDataModel baseline, RootSaveDataModel local, RootSaveDataModel external)
     {
@@ -34,26 +36,27 @@ public static class ProgressImport
     {
         var original = Index(baseline);
         var stripped = Copy(external);
-        var suffixes = new Dictionary<Target, ProgressEntry[]>();
+        var suffixes = new Dictionary<Target, Suffixes>();
         foreach (var (key, task) in Index(stripped))
         {
             if (!original.TryGetValue(key, out var prior))
                 return Reject("外部版にタスクの追加または移動があります。");
-            var history = task.Details.ProgressHistory;
-            var prefix = prior.Details.ProgressHistory;
-            if (!PreservesPrefix(history, prefix))
+            if (!PreservesPrefix(task.Details.ProgressHistory, prior.Details.ProgressHistory, Identical) ||
+                !PreservesPrefix(task.Details.WorkHistory, prior.Details.WorkHistory, ProjectWorkEvents.Identical))
                 return Reject("外部版で既存の記録が削除・変更・並べ替えされています。");
-            int count = prefix?.Count ?? 0;
-            if (history == null || history.Count == count) continue;
-            suffixes.Add(key, history.Skip(count).ToArray());
-            task.Details.ProgressHistory = prefix;
+            var progress = Suffix(task.Details.ProgressHistory, prior.Details.ProgressHistory);
+            var work = Suffix(task.Details.WorkHistory, prior.Details.WorkHistory);
+            if (progress.Length == 0 && work.Length == 0) continue;
+            suffixes.Add(key, new(progress, work));
+            if (progress.Length != 0) task.Details.ProgressHistory = prior.Details.ProgressHistory;
+            if (work.Length != 0) task.Details.WorkHistory = prior.Details.WorkHistory;
         }
 
         // Removing just the proposed additions must reproduce the entire baseline,
         // including collection order, optional values, port IDs and calendars.
         if (!JsonElement.DeepEquals(JsonSerializer.SerializeToElement(baseline), JsonSerializer.SerializeToElement(stripped)))
-            return Reject("外部版に進捗の末尾追記以外の変更があります。");
-        if (suffixes.Count == 0) return Reject("外部版に新たな進捗記録がありません。");
+            return Reject("外部版に進捗・作業記録の末尾追記以外の変更があります。");
+        if (suffixes.Count == 0) return Reject("外部版に新たな進捗・作業記録がありません。");
 
         var candidate = Copy(local);
         var screen = Index(candidate);
@@ -62,44 +65,57 @@ public static class ProgressImport
         {
             if (!screen.TryGetValue(key, out var task))
                 return Reject("画面で対象タスクが削除または別プロジェクトへ移動されています。");
-            var history = task.Details.ProgressHistory;
-            if (!PreservesPrefix(history, original[key].Details.ProgressHistory))
+            if (!PreservesPrefix(task.Details.ProgressHistory, original[key].Details.ProgressHistory, Identical) ||
+                !PreservesPrefix(task.Details.WorkHistory, original[key].Details.WorkHistory, ProjectWorkEvents.Identical))
                 return Reject("画面で対象タスクの基準履歴が変更されています。");
 
-            var known = history?.ToDictionary(e => e.Id) ?? [];
-            var added = new List<ProgressEntry>();
-            foreach (var entry in entries)
-            {
-                if (known.TryGetValue(entry.Id, out var retry))
-                {
-                    if (!Identical(retry, entry)) return Reject("同じ記録IDに異なる内容があります。");
-                    continue;
-                }
-                ProjectProgress.Record(candidate, key.Project, key.Task, entry);
-                added.Add(entry);
-            }
-            // Replay may skip an entry that is already on screen. Preserve the
-            // external suffix order as well as the untouched local history.
-            var next = 0;
-            foreach (var recorded in task.Details.ProgressHistory!)
-                if (next < entries.Length && recorded.Id == entries[next].Id)
-                    next++;
-            if (next != entries.Length)
-                return Reject("双方の進捗追記の順序が一致しません。");
+            var progress = Merge(entries.Progress, () => task.Details.ProgressHistory, e => e.Id,
+                Identical, entry => ProjectProgress.Record(candidate, key.Project, key.Task, entry));
+            if (progress.Rejection != null) return Reject(progress.Rejection);
+            var work = Merge(entries.Work, () => task.Details.WorkHistory, e => e.Id,
+                ProjectWorkEvents.Identical, entry => ProjectWorkEvents.Record(candidate, key.Project, key.Task, entry));
+            if (work.Rejection != null) return Reject(work.Rejection);
 
             targets.Add(new(key.Project, task.ProjectName, key.Task, task.Details.TaskName,
-                added.AsReadOnly(), entries.Length - added.Count));
+                progress.Added.AsReadOnly(), entries.Progress.Length - progress.Added.Count,
+                work.Added.AsReadOnly(), entries.Work.Length - work.Added.Count));
         }
         WorkspaceValidator.Validate(candidate);
         return new(candidate, targets.AsReadOnly(), null);
     }
 
+    private static (List<T> Added, string? Rejection) Merge<T>(T[] entries, Func<List<T>?> readHistory,
+        Func<T, Guid> id, Func<T, T, bool> identical, Action<T> append)
+    {
+        var known = (readHistory() ?? []).ToDictionary(id);
+        var added = new List<T>();
+        foreach (var entry in entries)
+        {
+            if (known.TryGetValue(id(entry), out var retry))
+            {
+                if (!identical(retry, entry)) return (added, "同じ記録IDに異なる内容があります。");
+                continue;
+            }
+            append(entry);
+            added.Add(entry);
+        }
+        // Replayed records must appear in external suffix order. Preserve the
+        // local ordering and never move an existing entry to make a retry fit.
+        var next = 0;
+        foreach (var recorded in readHistory() ?? [])
+            if (next < entries.Length && id(recorded) == id(entries[next])) next++;
+        return next == entries.Length ? (added, null) : (added, "双方の記録追記の順序が一致しません。");
+    }
+
     private static bool Identical(ProgressEntry a, ProgressEntry b) =>
         a == b && a.VerifiedAt.EqualsExact(b.VerifiedAt);
 
-    private static bool PreservesPrefix(List<ProgressEntry>? history, List<ProgressEntry>? prefix) =>
+    private static bool PreservesPrefix<T>(List<T>? history, List<T>? prefix, Func<T, T, bool> identical) =>
         prefix == null || (history != null && history.Count >= prefix.Count &&
-            prefix.Zip(history).All(pair => Identical(pair.First, pair.Second)));
+            prefix.Zip(history).All(pair => identical(pair.First, pair.Second)));
+
+    private static T[] Suffix<T>(List<T>? history, List<T>? prefix) =>
+        history?.Skip(prefix?.Count ?? 0).ToArray() ?? [];
 
     private static Dictionary<Target, TaskData> Index(RootSaveDataModel root) =>
         root.Projects.SelectMany(p => p.TaskEditor.Nodes.Select(n =>

@@ -8,12 +8,12 @@
 flowchart TD
   UI["MainApplication · WPF View"] --> VM["ViewModel / Mapper"]
   Client["ローカル MCP クライアント"] -->|stdio| Protocol["SchedulerMcp · Program / Protocol"]
-  Protocol --> Tools["Tools · 7ツールの定義"]
+  Protocol --> Tools["Tools · 8ツールの定義"]
   Protocol --> W["Workspace · 要求と応答の変換"]
   subgraph SchedulerCore
     Session["Infrastructure · WorkspaceSession"] --> Tx["WorkspaceTransaction / ProjectStore"]
-    Tx --> App["Application · WorkspaceValidator / ProjectChanges / ProjectProgress / TaskSearch / WorkspaceComparison / ProgressImport"]
-    App --> Domain["Domain · 予定・状態・依存・進捗の規則"]
+    Tx --> App["Application · WorkspaceValidator / ProjectChanges / ProjectProgress / ProjectWorkEvents / TaskSearch / WorkspaceComparison / ProgressImport"]
+    App --> Domain["Domain · 予定・状態・依存・進捗・作業観測の規則"]
     App --> DTO["Models.SaveData"]
     Tx --> DTO
   end
@@ -35,14 +35,15 @@ flowchart TD
 
 - `ProjectChanges.UpdateTask` はプロジェクトとタスクをIDで解決します。`Change<T>` の既定値は項目の省略を表します。明示的な null は日時、担当者、見積の解除を意味します。前段を省略した場合は接続線を維持し、空配列なら対象タスクへの入力のみ解除します。
 - 日時、見積、担当者を検証し、別のリストに接続線の候補を作成します。既存の接続線は可能な限りIDを保ち、参照先・方向・重複・循環を検証した後でのみ詳細と接続線を反映します。サービス単体テストは失敗前後の全DTOをシリアライズして比較します。保存処理の破棄だけで成功するテストを防げます。
+- `ProjectWorkEvents.Record` は同じグローバルID制約を使い、別の追記専用履歴に観測イベントを追加します。入力の規則は `WorkEventRules`、保存境界の形式・時刻・ID検証は `WorkspaceValidator` にあり、`ProjectProgress.Record` や `TaskStateRules` の更新は呼び出しません。観測元・観測日時は申告値で、独立検証の証明ではありません。
 - GUIの編集単位とUndo履歴は維持します。GUIと保存DTOからは同じ `DependencyGraph`、`TaskStateRules`、`TaskCounts` に値を渡します。状態の優先順、中断の判定、前段の完了判定、各状態の件数と完了率はドメインが決めます。
 - `ScheduleCalculator.NormalizePauses` は順序を問わず区間を受け取り、空区間は無視し、終了が開始より前なら拒否します。開始からの順算と終了からの逆算で同じ正規化を使います。テストには順不同、重複、隣接、逆転、午前0時の境界を含めています。
 
 ## 進捗一覧
 
-「進捗一覧」タブは開いたとき、更新ボタンを押したとき、一覧表示中に外部更新を採用したときに、現在の画面から読み取り用スナップショットを作成します。時刻を固定して上段と下段を同じ時点で集計します。未保存の画面変更を含むため、MCPと比較する場合は同じ編集作業ファイルに同期してください。
+「進捗一覧」タブは開いたとき、更新ボタンを押したとき、一覧表示中に外部更新を採用したときに、現在の画面から読み取り用スナップショットを作成します。時刻を固定して上段と下段を同じ時点で集計します。未保存の画面変更を含むため、MCPと比較する場合は同じ編集作業ファイルに同期してください。下段は最新の作業観測状態も別列に表示し、タスク詳細では検証率とは独立した観測イベントを確認できます。
 
-上段には全プロジェクトの状態別件数、検証記録のあるタスク数、直近の検証対象とその達成率・検証日時・残件を表示します。異なるタスクの率は平均しません。検証日時はUTCオフセットを考慮し、同時刻なら保存順で先の記録を採用します。下段は選択プロジェクトまたは全プロジェクトのタスク別の状態・根拠・残件です。「プロジェクトを開く」で対象のタブに移り、「タスクを開く」で対象ノードを選択して表示します。
+上段には全プロジェクトの状態別件数、検証記録のあるタスク数、直近の検証対象とその達成率・検証日時・残件を表示します。異なるタスクの率は平均しません。作業観測から検証率や予定状態を推定することはありません。検証日時はUTCオフセットを考慮し、同時刻なら保存順で先の記録を採用します。下段は選択プロジェクトまたは全プロジェクトのタスク別の状態・根拠・残件です。「プロジェクトを開く」で対象のタブに移り、「タスクを開く」で対象ノードを選択して表示します。
 
 `ProjectProgress.Summary` と `Describe` がMCPと画面に共通の読み取りモデルを返します。回帰テストでは3プロジェクトを作り、別プロセスのMCP応答と全プロジェクト・対象120タスクを照合します。未記録、0%、保留、検証日時と登録順の逆転、対象IDによる移動を含めます。実ウィンドウを操作せず、独立したテストプロセスでWPFコントロールのレイアウトと表示文字列を検査します。
 
@@ -56,7 +57,7 @@ flowchart TD
 
 ## MCPの境界
 
-`Program` は起動引数と行単位の標準入出力、`Protocol` はJSON-RPCの応答と接続状態、`Tools` はツール定義、`Workspace` は入力の型変換と共通処理の呼び出しを担当します。[7ツールの接続例](mcp.md) を参照してください。プロジェクト一覧とタスク詳細は `ProjectProgress` の型付き結果を使用します。
+`Program` は起動引数と行単位の標準入出力、`Protocol` はJSON-RPCの応答と接続状態、`Tools` はツール定義、`Workspace` は入力の型変換と共通処理の呼び出しを担当します。[8ツールの接続例](mcp.md) を参照してください。プロジェクト一覧とタスク詳細は `ProjectProgress` の型付き結果を使用します。
 
 [ライフサイクル](https://modelcontextprotocol.io/specification/2025-06-18/basic/lifecycle) に沿い、initialize と notifications/initialized の両方が届いてからツールを受け付けます。ping は初期化前にも応答します。[メッセージ仕様](https://modelcontextprotocol.io/specification/2025-06-18/basic) と [JSON-RPC 2.0](https://www.jsonrpc.org/specification) に従い、通知に応答せず、構文エラー、要求構造、未知のメソッド、引数の誤りを区別します。ツールの処理に失敗したときは isError を返します。別プロセスのテストで未知の通知直後のping応答IDまで照合し、入力不備後のファイル不変性も検査します。
 

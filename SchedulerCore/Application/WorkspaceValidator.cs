@@ -32,6 +32,8 @@ public static class WorkspaceValidator
                 {
                     ValidateEntry(entry);
                 }
+                foreach (var entry in detail.WorkHistory ?? [])
+                    ValidateWorkEvent(entry);
             }
             Dependencies(editor.Nodes, editor.Connections);
         }
@@ -57,6 +59,8 @@ public static class WorkspaceValidator
                 Register(Guid.Parse(node.Id));
                 foreach (var entry in node.Details.ProgressHistory ?? [])
                     Register(entry?.Id ?? throw new InvalidDataException("Missing progress entry"));
+                foreach (var entry in node.Details.WorkHistory ?? [])
+                    Register(entry?.Id ?? throw new InvalidDataException("Missing work event"));
                 foreach (var port in node.Ports)
                     Register(Guid.Parse(port.Id));
             }
@@ -73,6 +77,14 @@ public static class WorkspaceValidator
             ProgressRules.Check(entry.Percent, entry.Evidence, entry.Remaining,
                 entry.VerifiedAt, DateTimeOffset.UtcNow) != ProgressErrors.None)
             throw new InvalidDataException("Invalid progress evidence");
+    }
+
+    internal static void ValidateWorkEvent(WorkEventEntry entry)
+    {
+        if (entry.Source is not (WorkEventEntry.Gui or WorkEventEntry.Mcp) ||
+            !WorkEventRules.Valid(entry.Actor, entry.State, entry.OccurredAt, entry.Evidence,
+                entry.Remaining, entry.Reference, DateTimeOffset.UtcNow))
+            throw new InvalidDataException("Invalid work event");
     }
 
     internal static void ValidateTask(DateTime? start, DateTime? end, int? estimate,

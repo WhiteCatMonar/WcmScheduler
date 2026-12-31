@@ -11,7 +11,8 @@ public sealed record ProjectSummary(Guid ProjectId, string? Name, int Total, int
 public sealed record WorkspaceSummary(MemberSummary[] Members, ProjectSummary[] Projects);
 public sealed record TaskSummary(string TaskId, string? Name, string Status, string[] Predecessors,
     Guid? Assignee, Guid[] Collaborators, DateTime? Start, DateTime? End, int? Estimate,
-    ProgressEntry? Progress, ProgressEntry[]? History);
+    ProgressEntry? Progress, ProgressEntry[]? History,
+    WorkEventEntry? WorkEvent = null, WorkEventEntry[]? WorkHistory = null);
 public sealed record ProjectDetails(Guid ProjectId, string? Name, TaskSummary[] Tasks, int Done, int Total);
 
 public static class ProjectProgress
@@ -69,7 +70,7 @@ public static class ProjectProgress
             return new TaskSummary(row.Node.Id, d.TaskName, row.State.ToString(),
                 row.Prior.Select(p => p.Id).ToArray(), d.AssigneeMemberId, [.. d.CollaboratorMemberIds],
                 d.StartDateTime, d.EndDateTime, d.WorkEstimateMinutes,
-                Latest(d), d.ProgressHistory?.ToArray());
+                Latest(d), d.ProgressHistory?.ToArray(), ProjectWorkEvents.Latest(d), d.WorkHistory?.ToArray());
         }).ToArray();
         return new(project.ProjectId, project.ProjectName, tasks, counts.Done, counts.Total);
     }

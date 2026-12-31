@@ -28,6 +28,16 @@ namespace MainApplication.ViewModels.ProjectModel
         public IEnumerable<ProgressEntry> ProgressNewestFirst =>
             (ProgressHistory ?? []).OrderByDescending(entry => entry.VerifiedAt);
 
+        private IReadOnlyList<WorkEventEntry>? workHistory;
+        public IReadOnlyList<WorkEventEntry>? WorkHistory
+        {
+            get => workHistory;
+            internal set => SetProperty(ref workHistory, value, [nameof(WorkNewestFirst)]);
+        }
+
+        public IEnumerable<WorkEventEntry> WorkNewestFirst =>
+            (WorkHistory ?? []).OrderByDescending(entry => entry.OccurredAt);
+
         /* ---------------------------------------------------------
          * フィールド
          * --------------------------------------------------------- */

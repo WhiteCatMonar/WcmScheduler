@@ -26,7 +26,7 @@ public sealed class ExternalUpdatePreview
         }, () => CanAcceptExternal);
         OverwriteCommand = new RelayCommand(() => Decided?.Invoke(ExternalDecision.OverwriteDraft));
         DeferCommand = new RelayCommand(() => Decided?.Invoke(ExternalDecision.Defer));
-        Rows = changes.OrderBy(c => c.Kind).ThenBy(c => c.Field != "progress-history")
+        Rows = changes.OrderBy(c => c.Kind).ThenBy(c => c.Field is not ("progress-history" or "work-history"))
             .Select(c => new PreviewRow(c)).ToArray();
         CanAcceptExternal = error == null;
         int Count(ChangeKind kind) => changes.Count(c => c.Kind == kind);
@@ -43,12 +43,14 @@ public sealed class ExternalUpdatePreview
     {
         var lines = targets.Select(t =>
         {
-            var sources = t.Added.GroupBy(e => e.Source ?? "不明").Select(g => $"{g.Key} {g.Count()}件");
-            var retry = t.Replayed == 0 ? "" : $"　登録済み {t.Replayed}件";
+            var sources = t.Added.GroupBy(e => e.Source ?? "不明").Select(g => $"検証 {g.Key} {g.Count()}件")
+                .Concat((t.AddedWork ?? []).GroupBy(e => e.Source).Select(g => $"作業 {g.Key} {g.Count()}件"));
+            var replayed = t.Replayed + t.ReplayedWork;
+            var retry = replayed == 0 ? "" : $"　登録済み {replayed}件";
             return $"{t.ProjectName ?? "無題"} [{t.ProjectId}] / {t.TaskName ?? "無題"} [{t.TaskId}]　" +
                 string.Join("、", sources) + retry;
         });
-        return $"取り込み {targets.Sum(t => t.Added.Count)}件。編集版のみ更新し、Undo/Redo履歴をリセットします。\n" +
+        return $"取り込み {targets.Sum(t => t.Added.Count + (t.AddedWork?.Count ?? 0))}件。編集版のみ更新し、Undo/Redo履歴をリセットします。\n" +
             string.Join("\n", lines);
     }
 
@@ -93,6 +95,7 @@ public sealed class PreviewRow(WorkspaceChange change)
         "project-name" => "プロジェクト名",
         "task-name" => "タスク名",
         "progress-history" => "検証進捗",
+        "work-history" => "作業の観測記録",
         "predecessors" => "先行タスク",
         "connections" or "from-port-id" or "to-port-id" => "依存接続",
         "assignee-member-id" => "担当",
@@ -108,7 +111,8 @@ public sealed class PreviewRow(WorkspaceChange change)
         "connections.order" => "接続順",
         "projects.order" => "プロジェクト順",
         "nodes.order" => "タスク順",
-        "progress-history.order" => "記録順",
+        "progress-history.order" => "検証記録順",
+        "work-history.order" => "作業記録順",
         _ => "その他・" + change.Field
     };
 
@@ -135,6 +139,14 @@ public sealed class PreviewRow(WorkspaceChange change)
             return $"{entry.GetProperty("percent")}%　{source}　{entry.GetProperty("evidence")}\n" +
                 $"残件　{entry.GetProperty("remaining")}\n検証　{entry.GetProperty("verified-at")}\n" +
                 $"対象ID　{data.GetProperty("parent")}";
+        }
+        if (data.ValueKind == JsonValueKind.Object && data.TryGetProperty("type", out var workType) &&
+            workType.ToString() == "work-history" && data.TryGetProperty("value", out var work))
+        {
+            var reference = work.TryGetProperty("reference", out var link) ? link.ToString() : "";
+            return $"{work.GetProperty("state")}　{work.GetProperty("actor")}　{work.GetProperty("source")}（観測）\n" +
+                $"根拠　{work.GetProperty("evidence")}\n残件　{work.GetProperty("remaining")}\n日時　{work.GetProperty("occurred-at")}\n" +
+                $"参照　{reference}\n対象ID　{data.GetProperty("parent")}";
         }
         return JsonSerializer.Serialize(data, Readable);
     }

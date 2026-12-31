@@ -56,7 +56,7 @@ internal static partial class Program
             -32602, "MCP arguments must be an object");
         var tools = Request("tools/list", new { })["tools"]!.AsArray();
         Check(tools.Select(tool => tool!["name"]!.ToString()).Order().SequenceEqual(
-            new[] { "add_project", "add_task", "list_projects", "list_tasks", "record_progress", "search_tasks", "update_task" }),
+            new[] { "add_project", "add_task", "list_projects", "list_tasks", "record_progress", "record_work_event", "search_tasks", "update_task" }),
             "MCP discovery");
         var search = tools.Single(tool => tool!["name"]!.ToString() == "search_tasks")!;
         Check((bool)search["annotations"]!["readOnlyHint"]! &&
@@ -117,6 +117,7 @@ internal static partial class Program
         EntryTransitionTests(System.IO.Path.GetDirectoryName(path)!);
         TaskSearchTests(path, Call);
         SaveValidationTests(path, Call);
+        WorkEventTests(path, Call);
         File.WriteAllText(edit, "{}");
         Call("list_projects", new { }, true);
         Check(File.ReadAllText(edit) == "{}", "MCP rejects corrupt draft");
