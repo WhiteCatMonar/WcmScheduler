@@ -1,8 +1,11 @@
+using System.Reflection;
 using System.Text.Json;
 
 internal sealed class Protocol(Workspace workspace)
 {
     private enum Phase { Initial, Negotiated, Ready }
+    private static readonly string ProductVersion = typeof(Protocol).Assembly
+        .GetCustomAttribute<AssemblyInformationalVersionAttribute>()!.InformationalVersion;
     private Phase phase;
     private static readonly JsonSerializerOptions Payload = new(JsonSerializerDefaults.Web);
 
@@ -44,7 +47,7 @@ internal sealed class Protocol(Workspace workspace)
                 protocolVersion = requested is "2024-11-05" or "2025-03-26" or "2025-06-18" or "2025-11-25"
                     ? requested : "2025-06-18",
                 capabilities = new { tools = new { listChanged = false } },
-                serverInfo = new { name = "WcmScheduler", version = "1.1.0" }
+                serverInfo = new { name = "WcmScheduler", version = ProductVersion }
             });
         }
 
