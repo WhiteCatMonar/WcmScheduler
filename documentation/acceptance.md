@@ -25,7 +25,7 @@ RegressionTests は STA のコンソール実行形式。各コマンドの終�
 
 ## 2. 読み取り専用の接続確認
 
-ビルド後に同じ場所で実行する。[架空の観測所 A・B](examples/trial.json) に同名の「検査」がある。A は検証済み 0%、B は未記録。[送信例](examples/read-only.jsonl) は初期化、初期化完了通知、ツール一覧、プロジェクト一覧、記録あり 100% 未満の検索の順。通知には応答がない。7 ツール、2 プロジェクト、A の 1 件だけが返り、版とファイルが変化しなければ合格。
+ビルド後に同じ場所で実行する。[架空の観測所 A・B](examples/trial.json) に同名の「検査」がある。A は検証済み 0%、B は未記録。[送信例](examples/read-only.jsonl) は初期化、初期化完了通知、ツール一覧、プロジェクト一覧、記録あり 100% 未満の検索の順。通知には応答がない。8 ツール、2 プロジェクト、A の 1 件だけが返り、版とファイルが変化しなければ合格。
 
 ~~~powershell
 $server = '.\SchedulerMcp\bin\Release\net10.0\SchedulerMcp.exe'
@@ -37,7 +37,7 @@ if (Test-Path $draft) { throw 'Use a clean copy of the example' }
 $replies = @(Get-Content $requests -Encoding utf8 | & $server $trial |
     ForEach-Object { $_ | ConvertFrom-Json })
 if ($LASTEXITCODE -ne 0 -or ($replies.id -join ',') -ne '1,2,3,4' -or
-    $replies[1].result.tools.Count -ne 7 -or
+    $replies[1].result.tools.Count -ne 8 -or
     $replies[2].result.isError -ne $false -or $replies[3].result.isError -ne $false) {
     throw 'MCP request failed'
 }
@@ -200,3 +200,22 @@ Windows の独立した一時ディレクトリへ Release ビルドと架空フ
 - 旧フォーマットの正式・編集ファイルを候補MCPで読み込めます。検証率未記録と作業観測の記録を区別し、実WPFコントロールで従来の検証25%と作業観測が別表示となることを確認しました。
 - 外部取り込みでは検証履歴・観測履歴双方の末尾追記を独立に照合し、同一・違う内容の再送、順序逆転、別のタスクへの移動、基準記録の編集・削除、他項目の編集を試験しました。画面のタスク名変更と追記を保持し、正式ファイルは明示保存するまで変更しません。
 - 実ユーザーデータへの新機能の書き込みや実画面操作は、この候補版受入に含めていません。本番移行では、作業記録を知らない旧版との同時利用を避け、GUIとMCPを揃えて更新してください。
+
+## 配布 ZIP の再現と検証
+
+PowerShell 7.5 以上、.NET 10 SDK（検証時は 10.0.300）を使います。専用のクリーン作業ツリーから次を実行します。
+
+~~~powershell
+dotnet restore WcmScheduler.sln
+dotnet build WcmScheduler.sln -c Release --no-restore
+dotnet run --project RegressionTests -c Release --no-build
+& .\RegressionTests\SaveSchema.Tests.ps1
+& .\scripts\Publish-Release.ps1 -OutputDirectory .\artifacts\release
+& .\scripts\Test-Release.ps1 -Archive .\artifacts\release\WcmScheduler-0.1.0-alpha.1-win-x64.zip -TestDirectory .\artifacts\release-test-1
+~~~
+
+配布 ZIP は Windows x64 のフレームワーク依存型です。実行先には最新 .NET 10 Desktop Runtime が必要です。GUI/MCP の実行ファイル、公開用文書、架空データ、ライセンスのみ同梱します。公開対象ではない文書、ユーザーの設定や実データは含めません。
+
+`Publish-Release.ps1` はクリーンツリー、バイナリと文書の許可リスト、一定の ZIP 順序とタイムスタンプ、既存出力への上書き拒否を用います。同じ SDK・依存パッケージ・ソースで再作成してハッシュを比較できます。オフライン検証では既知のローカル NuGet キャッシュを `-OfflinePackageCache` に指定できますが、その場合ネットワークを使う NuGet 脆弱性照会は実施しません。
+
+`Test-Release.ps1` は展開した GUI/Core アセンブリと実際の MCP 配布バイナリを使用します。旧形式の架空データの読み取り、8 ツール・版の照合、別の隔離テストディレクトリでテーマ初期化・新規プロジェクト・共同編集を含む回帰を検証します。GUI の初期画面はオフスクリーンで初期化するため、実際のウィンドウ起動と操作の目視確認は別途行います。

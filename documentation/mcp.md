@@ -2,7 +2,7 @@
 
 ## 最初のプロジェクトを用意する
 
-Windows と .NET 10 SDK を使用します。リポジトリのルートで次を実行します。
+配布版では .NET 10 Desktop Runtime (x64) を導入して GUI を起動し、展開先の mcp/SchedulerMcp.exe を MCP クライアントに指定します。ソースからビルドする場合は Windows と .NET 10 SDK を使用し、リポジトリのルートで次を実行します。
 
 ```powershell
 dotnet build WcmScheduler.sln -c Release

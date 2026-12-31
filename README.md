@@ -2,7 +2,16 @@
 
 タスクをノードでつないで予定をガントチャートで確認し、検証結果を根拠・残件と一緒に記録する Windows アプリです。人は WPF 画面から、AI はローカルの MCP サーバーから同じ作業ファイルを扱えます。GUI 単独でも使えます。
 
-## 初めて使う
+## 配布版を使う（Windows x64）
+
+1. 最新の .NET 10 **Desktop Runtime（x64）** を [Microsoft の公式ページ](https://dotnet.microsoft.com/ja-jp/download/dotnet/10.0) から導入します。SDK は不要です。
+2. ZIP を書き込み可能なフォルダーに展開します。GUI と MCP を同じリリースの組として使ってください。旧版上への上書きは避け、既存データは別途バックアップします。
+3. 展開したフォルダーの `gui/MainApplication.exe` から起動します。設定とテーマは実行ファイルの近くに作成されます。
+4. MCP を使う場合は `mcp/SchedulerMcp.exe` をローカルクライアントに登録し、既存の正式 JSON の絶対パスを起動引数に指定します。[接続手順](documentation/mcp.md) を参照してください。
+5. 架空データを試すなら `documentation/examples/trial.json` を別のフォルダーにコピーしてから開きます。実データは付属しません。
+
+
+## ソースから初めて使う
 
 Windows と .NET 10 SDK を用意し、リポジトリのルートで PowerShell を開きます。
 
@@ -19,6 +28,9 @@ dotnet run --project MainApplication -c Release --no-build
 **予定上の完了と検証100%は別の指標です。** 未記録と記録済みの0%も区別します。自動保存と MCP の書き込み先は `trial.edit.json` です。競合で迷ったら「保留」を選び、差分を確認してください。
 
 ## 目的別ガイド
+
+- [変更履歴](CHANGELOG.md)
+- [貢献・開発運用](CONTRIBUTING.md)
 
 - [画面の操作とショートカット](documentation/operation_manual.adoc)
 - [共同編集と外部の進捗だけを取り込む条件](documentation/collaboration.md)
@@ -203,7 +215,7 @@ dotnet run --project MainApplication -c Release --no-build
 WcmScheduler の基本操作と、AIツールから保存ファイルを編集するための手順は以下にまとめています。
 
 - [操作マニュアル](documentation/operation_manual.adoc)
-- [AI向け操作マニュアル](documentation/ai_operation_manual.md)
+- [ローカル MCP 接続と操作](documentation/mcp.md)
 
 ## メンバー管理仕様
 
