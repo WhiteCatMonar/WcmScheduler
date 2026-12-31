@@ -55,7 +55,10 @@
             </Style.Triggers>
         </Style>
         
-        <!-- TeamProjectsViewModel → TeamProjectsView -->
+        <!-- プロジェクトの進捗一覧と編集画面 -->
+        <DataTemplate DataType="{x:Type vm:ProgressOverviewViewModel}">
+            <views:ProgressOverviewView/>
+        </DataTemplate>
         <DataTemplate DataType="{x:Type vm:TeamProjectsViewModel}">
             <views:TeamProjectsView />
         </DataTemplate>

@@ -1,4 +1,4 @@
-using MainApplication.Models.SaveData;
+using SchedulerCore.Models.SaveData;
 using MainApplication.Views;
 using MainApplication.ViewModels.Core;
 using MainApplication.ViewModels.DependencyEditorModel;
@@ -472,6 +472,11 @@ namespace MainApplication.ViewModels.TeamModel
         {
             OnPropertyChangedA(nameof(SelectedMemberReferenceText));
 
+            if (IsWeeklyDefaultWorkTimeProperty(e.PropertyName))
+            {
+                foreach (var project in _teamProjects.Projects)
+                    project.GanttChart.RequestRefresh();
+            }
             if (ReferenceEquals(sender, SelectedMember) && IsWeeklyDefaultWorkTimeProperty(e.PropertyName))
             {
                 RefreshVisibleEffectiveWorkTimes();
@@ -603,6 +608,7 @@ namespace MainApplication.ViewModels.TeamModel
             var key = (participation.Project.ProjectId, participation.Member.MemberId);
             _projectParticipations[key] = (participation.ParticipationStartDate, participation.ParticipationEndDate);
             RefreshVisibleParticipationStates();
+            participation.Project.GanttChart.RequestRefresh();
         }
 
         /// <summary>
@@ -615,10 +621,12 @@ namespace MainApplication.ViewModels.TeamModel
             if (workTime.WorkTimeMinutes == null)
             {
                 _workTimeOverrides.Remove(key);
-                return;
             }
-
-            _workTimeOverrides[key] = workTime.WorkTimeMinutes.Value;
+            else
+            {
+                _workTimeOverrides[key] = workTime.WorkTimeMinutes.Value;
+            }
+            workTime.Project.GanttChart.RequestRefresh();
         }
 
         /// <summary>

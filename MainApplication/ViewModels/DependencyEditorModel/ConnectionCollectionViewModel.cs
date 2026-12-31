@@ -153,9 +153,6 @@ namespace MainApplication.ViewModels.DependencyEditorModel
                 ToPort = toPort
             };
 
-            fromPort.ConnectedConnections.Add(connection);
-            toPort.ConnectedConnections.Add(connection);
-
             var action = new AddConnectionAction(Connections, connection);
             _undoRedo.Execute(action);
         }

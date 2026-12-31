@@ -1,0 +1,139 @@
+<UserControl x:Class="MainApplication.Views.ProgressOverviewView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:vm="clr-namespace:MainApplication.ViewModels"
+             xmlns:views="clr-namespace:MainApplication.Views"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Background="{DynamicResource WindowBackgroundBrush}"
+             Foreground="{DynamicResource WindowTextBrush}">
+    <UserControl.Resources>
+        <BooleanToVisibilityConverter x:Key="BrowseVisibility"/>
+        <DataTemplate DataType="{x:Type vm:ProgressEntryEditorViewModel}">
+            <views:ProgressEntryForm/>
+        </DataTemplate>
+        <Style TargetType="DataGrid">
+            <Setter Property="AutoGenerateColumns" Value="False"/>
+            <Setter Property="IsReadOnly" Value="True"/>
+            <Setter Property="SelectionMode" Value="Single"/>
+            <Setter Property="CanUserAddRows" Value="False"/>
+            <Setter Property="CanUserResizeRows" Value="False"/>
+            <Setter Property="HeadersVisibility" Value="Column"/>
+            <Setter Property="GridLinesVisibility" Value="Horizontal"/>
+            <Setter Property="FrozenColumnCount" Value="1"/>
+            <Setter Property="RowHeight" Value="34"/>
+            <Setter Property="EnableRowVirtualization" Value="True"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource GanttChartBorderBrush}"/>
+            <Setter Property="HorizontalGridLinesBrush" Value="{DynamicResource GanttChartBorderBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource WindowTextBrush}"/>
+            <Setter Property="Background" Value="{DynamicResource WindowBackgroundBrush}"/>
+            <Setter Property="RowBackground" Value="{DynamicResource WindowBackgroundBrush}"/>
+        </Style>
+        <Style TargetType="DataGridColumnHeader">
+            <Setter Property="Background" Value="{DynamicResource GanttHeaderBackgroundBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource GanttHeaderTextBrush}"/>
+            <Setter Property="Padding" Value="9,8"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+        </Style>
+        <Style TargetType="DataGridCell">
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Foreground" Value="{DynamicResource WindowTextBrush}"/>
+            <Style.Triggers>
+                <Trigger Property="IsSelected" Value="True">
+                    <Setter Property="Background" Value="{DynamicResource NodeSelectedBackgroundBrush}"/>
+                    <Setter Property="Foreground" Value="{DynamicResource TabItemSelectedTextBrush}"/>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+        <Style x:Key="Cell" TargetType="TextBlock">
+            <Setter Property="Margin" Value="9,0"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+            <Setter Property="ToolTip" Value="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+        </Style>
+        <Style x:Key="Number" TargetType="TextBlock" BasedOn="{StaticResource Cell}">
+            <Setter Property="TextAlignment" Value="Right"/>
+        </Style>
+    </UserControl.Resources>
+    <Grid>
+        <ContentControl Content="{Binding Editor}" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"/>
+        <Grid Margin="16,10,16,12" Visibility="{Binding IsBrowsing, Converter={StaticResource BrowseVisibility}}">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="2*" MinHeight="85"/>
+                <RowDefinition Height="10"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="3*" MinHeight="85"/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+            <DockPanel Margin="0,0,0,10">
+                <Button DockPanel.Dock="Right" Content="プロジェクトを開く" Command="{Binding OpenProjectCommand}" Padding="12,4"/>
+                <Button DockPanel.Dock="Right" Content="更新" Command="{Binding RefreshCommand}" Margin="10,0" Padding="12,4"/>
+                <TextBlock DockPanel.Dock="Right" Text="{Binding AsOf, StringFormat={}{0:HH:mm:ss} 時点}" VerticalAlignment="Center"/>
+                <TextBlock Text="プロジェクト別の進捗" FontWeight="SemiBold" FontSize="17" VerticalAlignment="Center"/>
+            </DockPanel>
+            <DataGrid SelectionChanged="RevealSelection" Grid.Row="1" ItemsSource="{Binding Projects}" SelectedItem="{Binding SelectedProject, Mode=TwoWay}"
+                      AutomationProperties.Name="プロジェクト別の進捗">
+                <DataGrid.Columns>
+                    <DataGridTextColumn Header="プロジェクト" Binding="{Binding Name}" Width="1.4*" MinWidth="124" ElementStyle="{StaticResource Cell}"/>
+                    <DataGridTextColumn Header="全件" Binding="{Binding Total}" Width="56" ElementStyle="{StaticResource Number}"/>
+                    <DataGridTextColumn Header="完了" Binding="{Binding Done}" Width="56" ElementStyle="{StaticResource Number}"/>
+                    <DataGridTextColumn Header="進行中" Binding="{Binding InProgress}" Width="66" ElementStyle="{StaticResource Number}"/>
+                    <DataGridTextColumn Header="保留" Binding="{Binding Pending}" Width="56" ElementStyle="{StaticResource Number}"/>
+                    <DataGridTextColumn Header="着手可" Binding="{Binding Ready}" Width="66" ElementStyle="{StaticResource Number}"/>
+                    <DataGridTextColumn Header="記録あり" Binding="{Binding VerifiedTasks}" Width="82" ElementStyle="{StaticResource Number}"/>
+                    <DataGridTextColumn Header="直近の検証対象" Binding="{Binding LatestVerification.TaskName, FallbackValue=未記録, TargetNullValue=名称なし}" Width="1.2*" MinWidth="116" ElementStyle="{StaticResource Cell}"/>
+                    <DataGridTextColumn Header="達成率" Binding="{Binding LatestVerification.Percent, StringFormat={}{0}%, FallbackValue=—}" Width="72" ElementStyle="{StaticResource Number}"/>
+                    <DataGridTextColumn Header="最終検証日時" Binding="{Binding LatestVerification.VerifiedAt, StringFormat={}{0:yyyy/MM/dd HH:mm zzz}, FallbackValue=—}" Width="173" ElementStyle="{StaticResource Cell}"/>
+                    <DataGridTextColumn Header="直近の残件" Binding="{Binding LatestVerification.Remaining, FallbackValue=—}" Width="1.6*" MinWidth="135" ElementStyle="{StaticResource Cell}"/>
+                </DataGrid.Columns>
+            </DataGrid>
+            <GridSplitter Grid.Row="2" Height="4" HorizontalAlignment="Stretch" Background="{DynamicResource GanttChartBorderBrush}"/>
+            <StackPanel Grid.Row="3" Margin="0,2,0,6">
+                <DockPanel Margin="0,0,0,6">
+                    <Button DockPanel.Dock="Right" Content="進捗を記録(_E)" Command="{Binding BeginEntryCommand}"
+                            AutomationProperties.AutomationId="BeginProgress" Padding="10,4" Margin="6,0,0,0" ToolTip="Alt+E"/>
+                    <Button DockPanel.Dock="Right" Content="タスクを開く" Command="{Binding OpenTaskCommand}" Padding="10,4"/>
+                    <TextBlock Text="{Binding ResultLabel}" FontSize="14" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"
+                               VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite"/>
+                </DockPanel>
+                <WrapPanel>
+                    <CheckBox Content="全プロジェクト" IsChecked="{Binding AllProjects}" VerticalAlignment="Center"
+                              Foreground="{DynamicResource WindowTextBrush}" AutomationProperties.AutomationId="AllProjects" Margin="0,0,12,4"/>
+                    <Label Target="{Binding ElementName=Search}" Content="検索(_F)" Padding="0,4,5,4"
+                           Foreground="{DynamicResource WindowTextBrush}"/>
+                    <TextBox x:Name="Search" Text="{Binding Query, UpdateSourceTrigger=PropertyChanged}" Width="160"
+                             AutomationProperties.Name="プロジェクト・タスク・ID・最新の検証・作業の記録を検索"
+                             ToolTip="プロジェクト名、タスク名、ID、最新の検証・作業記録" Padding="6,4" Margin="0,0,8,4"
+                             Background="{DynamicResource SidePanelBackgroundBrush}" CaretBrush="{DynamicResource WindowTextBrush}"
+                             Foreground="{DynamicResource WindowTextBrush}"/>
+                    <ComboBox ItemsSource="{Binding Verifications}" SelectedItem="{Binding Verification}" DisplayMemberPath="Label"
+                              AutomationProperties.Name="確認状況" Width="153" Margin="0,0,8,4" Padding="6,4"/>
+                    <ComboBox ItemsSource="{Binding Schedules}" SelectedItem="{Binding Schedule}" DisplayMemberPath="Label"
+                              AutomationProperties.Name="予定状態" Width="118" Margin="0,0,8,4" Padding="6,4"/>
+                    <Button Content="絞り込み解除" Command="{Binding ClearCommand}" Margin="0,0,0,4" Padding="8,4"/>
+                </WrapPanel>
+            </StackPanel>
+            <DataGrid SelectionChanged="RevealSelection" Grid.Row="4" ItemsSource="{Binding Tasks}" SelectedItem="{Binding SelectedTask, Mode=TwoWay}"
+                      AutomationProperties.Name="検証記録と残件" PreviewKeyDown="SelectFocusedTask" ToolTip="行を選択：クリックまたは Space / Enter">
+                <DataGrid.Columns>
+                    <DataGridTextColumn Header="タスク" Binding="{Binding Item.Name}" Width="1.2*" MinWidth="130" ElementStyle="{StaticResource Cell}"/>
+                    <DataGridTextColumn Header="プロジェクト" Binding="{Binding ProjectName}" Width="1.2*" MinWidth="116" ElementStyle="{StaticResource Cell}"/>
+                    <DataGridTextColumn Header="予定状態" Binding="{Binding Status}" Width="86" ElementStyle="{StaticResource Cell}"/>
+                    <DataGridTextColumn Header="作業観測" Binding="{Binding Item.WorkEvent.State, FallbackValue=—}" Width="96" ElementStyle="{StaticResource Cell}"/>
+                    <DataGridTextColumn Header="達成率" Binding="{Binding Item.Progress.Percent, StringFormat={}{0}%, FallbackValue=未記録}" Width="80" ElementStyle="{StaticResource Number}"/>
+                    <DataGridTextColumn Header="最終検証日時" Binding="{Binding Item.Progress.VerifiedAt, StringFormat={}{0:yyyy/MM/dd HH:mm zzz}, FallbackValue=—}" Width="173" ElementStyle="{StaticResource Cell}"/>
+                    <DataGridTextColumn Header="タスクID" Binding="{Binding Item.TaskId}" Width="134" ElementStyle="{StaticResource Cell}"/>
+                    <DataGridTextColumn Header="記録元" Binding="{Binding Item.Progress.Source, TargetNullValue=不明, FallbackValue=—}" Width="72" ElementStyle="{StaticResource Cell}"/>
+                    <DataGridTextColumn Header="根拠" Binding="{Binding Item.Progress.Evidence, FallbackValue=—}" Width="1.6*" MinWidth="135" ElementStyle="{StaticResource Cell}"/>
+                    <DataGridTextColumn Header="残件・次の作業" Binding="{Binding Item.Progress.Remaining, FallbackValue=—}" Width="1.8*" MinWidth="150" ElementStyle="{StaticResource Cell}"/>
+                </DataGrid.Columns>
+            </DataGrid>
+            <ScrollViewer Grid.Row="5" MaxHeight="68" VerticalScrollBarVisibility="Auto" Margin="0,8,0,0">
+                <StackPanel>
+                    <TextBlock TextWrapping="Wrap" Text="{Binding SelectionLabel}"/>
+                    <TextBlock TextWrapping="Wrap" Text="{Binding SelectedTask.Item.Progress.Remaining, StringFormat='残件　{0}', FallbackValue=''}"/>
+                    <TextBlock TextWrapping="Wrap" Text="{Binding SelectedTask.Item.WorkEvent.Evidence, StringFormat='作業観測　{0}', FallbackValue=''}"/>
+                </StackPanel>
+            </ScrollViewer>
+        </Grid>
+    </Grid>
+</UserControl>

@@ -1,4 +1,4 @@
-using MainApplication.Models.SaveData;
+using SchedulerCore.Models.SaveData;
 using MainApplication.ViewModels.DependencyEditorModel;
 using System.Linq;
 
@@ -28,29 +28,17 @@ namespace MainApplication.Mappers
         /// </summary>
         /// <param name="data">タスク編集保存データ</param>
         /// <param name="editor">既存の依存関係編集ViewModel</param>
-        /// <returns>復元した依存関係編集ViewModel</returns>
-        public static DependencyEditorViewModel ToViewModel(TaskEditorDataModel data, DependencyEditorViewModel editor)
+        public static void LoadInto(TaskEditorDataModel data, DependencyEditorViewModel editor)
         {
-            DependencyEditorViewModel loadedDependencyEditor = new()
-            {
-                UndoRedo = editor.UndoRedo,
-                DateTimeEditor = editor.DateTimeEditor
-            };
             foreach (var nodeData in data.Nodes)
-            {
-                loadedDependencyEditor.Nodes.Nodes.Add(NodeMapper.ToViewModel(nodeData, loadedDependencyEditor));
-            }
+                editor.Nodes.Nodes.Add(NodeMapper.ToViewModel(nodeData, editor));
 
             foreach (var connData in data.Connections)
             {
-                ConnectionViewModel? connection = ConnectionMapper.ToViewModel(connData, loadedDependencyEditor);
-                if (connection is not null)
-                {
-                    loadedDependencyEditor.Connections.Connections.Add(connection);
-                }
+                var line = ConnectionMapper.ToViewModel(connData, editor)
+                    ?? throw new System.IO.InvalidDataException("接続先のポートが見つかりません。");
+                editor.Connections.Connections.Add(line);
             }
-
-            return loadedDependencyEditor;
         }
     }
 

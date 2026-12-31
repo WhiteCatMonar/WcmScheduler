@@ -1,10 +1,46 @@
 # WcmScheduler
 
-## 概要
+タスクをノードでつないで予定をガントチャートで確認し、検証結果を根拠・残件と一緒に記録する Windows アプリです。人は WPF 画面から、AI はローカルの MCP サーバーから同じ作業ファイルを扱えます。GUI 単独でも使えます。
 
-ノードベースのスケジュール管理ツールです
+## 配布版を使う（Windows x64）
 
-## MainApplicationフォルダの構造
+1. 最新の .NET 10 **Desktop Runtime（x64）** を [Microsoft の公式ページ](https://dotnet.microsoft.com/ja-jp/download/dotnet/10.0) から導入します。SDK は不要です。
+2. ZIP を書き込み可能なフォルダーに展開します。GUI と MCP を同じリリースの組として使ってください。旧版上への上書きは避け、既存データは別途バックアップします。
+3. 展開したフォルダーの `gui/MainApplication.exe` から起動します。設定とテーマは実行ファイルの近くに作成されます。
+4. MCP を使う場合は `mcp/SchedulerMcp.exe` をローカルクライアントに登録し、既存の正式 JSON の絶対パスを起動引数に指定します。[接続手順](documentation/mcp.md) を参照してください。
+5. 架空データを試すなら `documentation/examples/trial.json` を別のフォルダーにコピーしてから開きます。実データは付属しません。
+
+
+## ソースから初めて使う
+
+Windows と .NET 10 SDK を用意し、リポジトリのルートで PowerShell を開きます。
+
+```powershell
+dotnet build WcmScheduler.sln -c Release
+dotnet run --project MainApplication -c Release --no-build
+```
+
+1. 「チーム内プロジェクト」で「タスク追加」を2回押し、ノードを選んで「準備」「確認」と名付けます。「準備」の出力から「確認」の入力へドラッグします。
+2. 「ファイル」→「名前を付けて保存」で、書き込み可能な新しい場所に `trial.json` を保存します。1ファイルに複数プロジェクトを登録できます。
+3. 「準備」の詳細から「進捗を記録」を開き、達成率、確認した根拠、残件、検証日時を入力して「記録を追加」を押します。100%未満では残件が必要です。
+4. 「進捗一覧」で最新の記録を確認します。「全プロジェクト」をオンにするとプロジェクト横断で検索できます。「ファイル」→「保存」で正式ファイルを更新します。
+
+**予定上の完了と検証100%は別の指標です。** 未記録と記録済みの0%も区別します。自動保存と MCP の書き込み先は `trial.edit.json` です。競合で迷ったら「保留」を選び、差分を確認してください。
+
+## 目的別ガイド
+
+- [変更履歴](CHANGELOG.md)
+- [貢献・開発運用](CONTRIBUTING.md)
+
+- [画面の操作とショートカット](documentation/operation_manual.adoc)
+- [共同編集と外部の進捗だけを取り込む条件](documentation/collaboration.md)
+- [ローカル MCP の設定・8ツール・通信例](documentation/mcp.md)
+- [責務と依存方向](documentation/architecture.md)
+- [クリーンビルド、隔離回帰、実画面の受入チェック](documentation/acceptance.md)
+- [保存データ仕様](documentation/save_data.md) と [JSON Schema](documentation/save_data.schema.json)
+
+<details>
+<summary>MainApplication の主なファイル</summary>
 
 ```plaintext
 📂 MainApplication
@@ -13,9 +49,7 @@
 │
 ├── 📂 Infrastructure
 │   ├── 📄 FileService.cs                              # ファイル読込・保存
-│   ├── 📄 IFileService.cs                             # ファイル読込・保存のインターフェース
-│   ├── 📄 IJsonSerializerService.cs                   # JSONシリアライザのインターフェース
-│   └── 📄 JsonSerializerService.cs                    # JSONシリアライズ/デシリアライズ
+│   └── 📄 IFileService.cs                             # ファイル読込・保存のインターフェース
 │
 ├── 📂 Mappers
 │   ├── 📄 ConnectionMapper.cs                         # 接続線情報のViewModel⇔Model相互変換
@@ -23,19 +57,6 @@
 │   └── 📄 NodeMapper.cs                               # ノード情報のViewModel⇔Model相互変換
 │
 ├── 📂 Models
-│   ├── 📂 SaveData                                    # 保存するデータのモデル
-│   │   ├── 📄 ConnectionDataModel.cs                  # 接続線管理用情報
-│   │   ├── 📄 MemberDataModel.cs                      # チームメンバー保存情報
-│   │   ├── 📄 MemberWorkTimeDataModel.cs              # メンバーの日付別作業可能時間保存情報
-│   │   ├── 📄 NodeDataModel.cs                        # ノード管理用情報
-│   │   ├── 📄 NodeDetailsDataModel.cs                 # ノードごとの詳細情報
-│   │   ├── 📄 PortDataModel.cs                        # ノード内ポート管理用情報
-│   │   ├── 📄 PositionDataModel.cs                    # 座標管理用情報
-│   │   ├── 📄 ProjectDataModel.cs                     # プロジェクト単位の保存情報
-│   │   ├── 📄 ProjectMemberInfoDataModel.cs           # プロジェクト内メンバー情報
-│   │   ├── 📄 RootSaveDataModel.cs                    # 保存するデータのルート情報
-│   │   ├── 📄 SuspensionPeriodDataModel.cs            # タスク中断期間の保存情報
-│   │   └── 📄 TaskEditorDataModel.cs                  # タスク編集機能についての情報
 │   └── 📂 Settings                                    # 設定関連のモデル
 │       ├── 📄 AppSettingsModel.cs                     # アプリケーション設定情報
 │       └── 📄 ThemeSettingModel.cs                    # テーマ設定情報
@@ -77,7 +98,6 @@
 │   ├── 📂 ProjectModel                                # プロジェクト共通の状態管理
 │   │   ├── 📄 ProjectViewModel.cs                     # 1つのプロジェクト全体の管理
 │   │   ├── 📄 TaskDetailViewModel.cs                  # タスク詳細情報(編集可能プロパティ)
-│   │   ├── 📄 SuspensionPeriodRange.cs                # 中断期間の正規化済み範囲
 │   │   └── 📄 SuspensionPeriodViewModel.cs            # タスク中断期間の状態・編集ロジック
 │   │
 │   ├── 📂 DependencyEditorModel                       # 依存関係編集面のViewModel
@@ -89,7 +109,7 @@
 │   │   ├── 📄 LineViewModel.cs                        # 線分の描画情報(接続線の補助)
 │   │   └── 📄 PortViewModel.cs                        # ポート(入出力端子)の状態
 │   │
-│   ├── 📂 GanttChartModel                             # プロジェクトスケジュール面のViewModel
+│   ├── 📂 GanttChartModel                             # プロジェクトスケジュール画面のViewModel
 │   │   ├── 📄 GanttChartService.cs                    # 予定期間算定・表示用データ生成
 │   │   ├── 📄 GanttChartViewModel.cs                  # ガントチャート全体の状態管理
 │   │   ├── 📄 GanttDependencyLineViewModel.cs         # タスク依存関係線の描画情報
@@ -122,6 +142,9 @@
 │   │
 │   ├── 📄 ColorPickerViewModel.cs                     # 色編集ダイアログのViewModel(UI入力ロジック)
 │   ├── 📄 DateTimeEditorViewModel.cs                  # 日時編集ダイアログのViewModel(UI入力ロジック)
+│   ├── 📄 ProgressOverviewViewModel.cs               # 進捗一覧と横断検索
+│   ├── 📄 ProgressEntryEditorViewModel.cs            # 検証記録の入力
+│   ├── 📄 WorkspaceNavigation.cs                     # 外部更新後の作業位置の復元
 │   ├── 📄 SchedulerViewModel.cs                       # アプリケーション全体の状態管理
 │   └── 📄 TeamProjectsViewModel.cs                    # チーム内の複数のプロジェクトの管理
 │
@@ -160,6 +183,8 @@
 │   ├── 📄 ColorPickerWindow.xaml.cs
 │   ├── 📄 DateTimeEditorWindow.xaml                   # 日時編集ダイアログ(View)
 │   ├── 📄 DateTimeEditorWindow.xaml.cs
+│   ├── 📄 ProgressOverviewView.xaml                  # 進捗一覧
+│   ├── 📄 ExternalUpdateView.xaml                    # 外部更新の差分確認
 │   ├── 📄 ProjectView.xaml                            # プロジェクト単体情報
 │   ├── 📄 ProjectView.xaml.cs
 │   ├── 📄 TeamProjectsView.xaml                       # チーム内プロジェクト情報(複数のプロジェクトの管理用View)
@@ -177,6 +202,8 @@
 └── 📄 MainWindow.xaml.cs
 ```
 
+</details>
+
 ## タスクエディタ仕様
 
 タスクエディタの構成、主要クラス、依存関係図は以下にまとめています。
@@ -188,7 +215,7 @@
 WcmScheduler の基本操作と、AIツールから保存ファイルを編集するための手順は以下にまとめています。
 
 - [操作マニュアル](documentation/operation_manual.adoc)
-- [AI向け操作マニュアル](documentation/ai_operation_manual.md)
+- [ローカル MCP 接続と操作](documentation/mcp.md)
 
 ## メンバー管理仕様
 

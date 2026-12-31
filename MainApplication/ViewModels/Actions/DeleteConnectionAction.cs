@@ -1,4 +1,4 @@
-﻿using MainApplication.ViewModels.Core;
+using MainApplication.ViewModels.Core;
 using MainApplication.ViewModels.DependencyEditorModel;
 using MainApplication.ViewModels.ProjectModel;
 using System.Collections.ObjectModel;
@@ -27,6 +27,7 @@ namespace MainApplication.ViewModels.Actions
 
         private readonly ObservableCollection<ConnectionViewModel> _connections;
         private readonly ConnectionViewModel _connection;
+        private readonly int _index;
 
         /* ---------------------------------------------------------
          * コンストラクタ
@@ -40,6 +41,7 @@ namespace MainApplication.ViewModels.Actions
         {
             _connections = connections;
             _connection = connection;
+            _index = connections.IndexOf(connection);
         }
 
         /* ---------------------------------------------------------
@@ -51,10 +53,7 @@ namespace MainApplication.ViewModels.Actions
         /// </summary>
         public void Undo()
         {
-            _connections.Add(_connection);
-            _connection.FromPort.ConnectedConnections.Add(_connection);
-            _connection.ToPort.ConnectedConnections.Add(_connection);
-
+            _connections.Insert(_index, _connection);
         }
 
         /* ---------------------------------------------------------
@@ -66,8 +65,6 @@ namespace MainApplication.ViewModels.Actions
         /// </summary>
         public void Redo()
         {
-            _connection.ToPort.ConnectedConnections.Remove(_connection);
-            _connection.FromPort.ConnectedConnections.Remove(_connection);
             _connections.Remove(_connection);
         }
     }

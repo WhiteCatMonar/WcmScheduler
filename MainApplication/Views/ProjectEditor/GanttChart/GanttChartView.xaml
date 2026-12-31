@@ -5,6 +5,16 @@
              xmlns:gantt="clr-namespace:MainApplication.ViewModels.GanttChartModel"
              xmlns:dependencyModel="clr-namespace:MainApplication.ViewModels.DependencyEditorModel">
     <UserControl.Resources>
+        <Style x:Key="ChartScrollFocusVisual" TargetType="Control">
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Control">
+                        <Rectangle Margin="1" Stroke="{DynamicResource {x:Static SystemColors.HighlightBrushKey}}"
+                                   StrokeThickness="2" StrokeDashArray="2 1"/>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
         <DrawingBrush x:Key="GanttNonWorkingHatchBrush"
                       Viewport="0,0,20,20"
                       ViewportUnits="Absolute"
@@ -168,21 +178,20 @@
 
         <StackPanel Grid.Row="0">
             <DockPanel>
+                <Button x:Name="ScrollToTodayButton"
+                        DockPanel.Dock="Right" Content="今日へ"
+                        Command="{Binding ScrollToTodayCommand}"
+                        ToolTip="現在日付へ移動"
+                        AutomationProperties.Name="現在日付へ移動"
+                        MinWidth="64" Margin="8,0,0,0"/>
                 <TextBlock Text="{Binding TimelineRangeText}"
                            FontWeight="Bold"
                            VerticalAlignment="Center"/>
             </DockPanel>
 
-            <Grid Margin="0,6,0,0"
-                  VerticalAlignment="Center">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="Auto"/>
-                    <ColumnDefinition Width="*"/>
-                    <ColumnDefinition Width="*"/>
-                </Grid.ColumnDefinitions>
-
-                <StackPanel Grid.Column="0"
-                            Margin="0,0,12,4"
+            <WrapPanel Margin="0,6,0,0"
+                       VerticalAlignment="Center">
+                <StackPanel Margin="0,0,12,4"
                             VerticalAlignment="Center">
                     <StackPanel Orientation="Horizontal"
                                 Margin="0,0,0,4">
@@ -218,18 +227,21 @@
                     </GroupBox>
                 </StackPanel>
 
-                <GroupBox Grid.Column="1"
+                <GroupBox Width="288"
                           Header="担当者"
                           Foreground="{DynamicResource WindowTextBrush}"
                           Margin="0,0,12,4"
                           Padding="6,2">
                     <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
                         <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="120"/>
-                            <ColumnDefinition Width="Auto"/>
                             <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
-                        <ComboBox Width="120"
+                        <ComboBox
                                   Height="24"
                                   Margin="0,0,4,0"
                                   VerticalAlignment="Center"
@@ -243,11 +255,21 @@
                                 MinWidth="46"
                                 Margin="0,0,6,0"
                                 VerticalAlignment="Center"/>
-                        <ScrollViewer Grid.Column="2"
+                        <ScrollViewer x:Name="AssigneeFilterScroll"
+                                      Grid.Row="1" Grid.ColumnSpan="2"
+                                      Margin="0,4,0,0"
                                       Height="40"
-                                      MinWidth="120"
                                       HorizontalScrollBarVisibility="Auto"
                                       VerticalScrollBarVisibility="Disabled">
+                            <ScrollViewer.Style>
+                                <Style TargetType="ScrollViewer">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding DisplaySettings.SelectedAssigneeFilterItems.Count}" Value="0">
+                                            <Setter Property="Visibility" Value="Collapsed"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </ScrollViewer.Style>
                             <ItemsControl ItemsSource="{Binding DisplaySettings.SelectedAssigneeFilterItems}">
                                 <ItemsControl.ItemsPanel>
                                     <ItemsPanelTemplate>
@@ -279,18 +301,21 @@
                     </Grid>
                 </GroupBox>
 
-                <GroupBox Grid.Column="2"
+                <GroupBox Width="288"
                           Header="作業協力者"
                           Foreground="{DynamicResource WindowTextBrush}"
                           Margin="0,0,12,4"
                           Padding="6,2">
                     <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
                         <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="120"/>
-                            <ColumnDefinition Width="Auto"/>
                             <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
-                        <ComboBox Width="120"
+                        <ComboBox
                                   Height="24"
                                   Margin="0,0,4,0"
                                   VerticalAlignment="Center"
@@ -304,11 +329,21 @@
                                 MinWidth="46"
                                 Margin="0,0,6,0"
                                 VerticalAlignment="Center"/>
-                        <ScrollViewer Grid.Column="2"
+                        <ScrollViewer x:Name="CollaboratorFilterScroll"
+                                      Grid.Row="1" Grid.ColumnSpan="2"
+                                      Margin="0,4,0,0"
                                       Height="40"
-                                      MinWidth="120"
                                       HorizontalScrollBarVisibility="Auto"
                                       VerticalScrollBarVisibility="Disabled">
+                            <ScrollViewer.Style>
+                                <Style TargetType="ScrollViewer">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding DisplaySettings.SelectedCollaboratorFilterItems.Count}" Value="0">
+                                            <Setter Property="Visibility" Value="Collapsed"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </ScrollViewer.Style>
                             <ItemsControl ItemsSource="{Binding DisplaySettings.SelectedCollaboratorFilterItems}">
                                 <ItemsControl.ItemsPanel>
                                     <ItemsPanelTemplate>
@@ -340,7 +375,7 @@
                     </Grid>
                 </GroupBox>
 
-            </Grid>
+            </WrapPanel>
         </StackPanel>
 
         <Border Grid.Row="2"
@@ -351,10 +386,12 @@
                 <Grid.RowDefinitions>
                     <RowDefinition Height="42"/>
                     <RowDefinition Height="*"/>
+                    <RowDefinition Height="18"/>
                 </Grid.RowDefinitions>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="320"/>
                     <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="18"/>
                 </Grid.ColumnDefinitions>
 
                 <Border Grid.Row="0"
@@ -720,6 +757,33 @@
                         </ItemsControl>
                     </Canvas>
                 </Border>
+
+                <ScrollBar x:Name="HorizontalChartScrollBar"
+                           Grid.Row="2" Grid.Column="1"
+                           Orientation="Horizontal"
+                           Maximum="{Binding MaxHorizontalOffset}"
+                           ViewportSize="{Binding HorizontalViewportSize}"
+                           Value="{Binding HorizontalOffset, Mode=TwoWay}"
+                           SmallChange="{Binding DayWidth}"
+                           LargeChange="{Binding HorizontalViewportSize}"
+                           IsEnabled="{Binding CanScrollHorizontally}"
+                           Focusable="True" IsTabStop="True"
+                           FocusVisualStyle="{StaticResource ChartScrollFocusVisual}"
+                           PreviewMouseLeftButtonDown="ChartScrollBar_PreviewMouseLeftButtonDown"
+                           AutomationProperties.Name="ガント横スクロール"/>
+                <ScrollBar x:Name="VerticalChartScrollBar"
+                           Grid.Row="1" Grid.Column="2"
+                           Orientation="Vertical"
+                           Maximum="{Binding MaxVerticalOffset}"
+                           ViewportSize="{Binding VerticalViewportSize}"
+                           Value="{Binding VerticalOffset, Mode=TwoWay}"
+                           SmallChange="{Binding RowHeight}"
+                           LargeChange="{Binding VerticalViewportSize}"
+                           IsEnabled="{Binding CanScrollVertically}"
+                           Focusable="True" IsTabStop="True"
+                           FocusVisualStyle="{StaticResource ChartScrollFocusVisual}"
+                           PreviewMouseLeftButtonDown="ChartScrollBar_PreviewMouseLeftButtonDown"
+                           AutomationProperties.Name="ガント縦スクロール"/>
 
                 <TextBlock Grid.Row="1"
                            Grid.ColumnSpan="2"

@@ -63,7 +63,7 @@ namespace MainApplication.Models.Settings
             { "gantt-header-text", "#FF1E1E1E" },
             { "gantt-row-header-background", "#FFFFFFFF" },
             { "gantt-grid-line", "#FFE5E5E5" },
-            { "gantt-warning-text", "#FFF9A825" },
+            { "gantt-warning-text", "#FF805400" },
             { "gantt-suspension-background", "#FF808080" },
             { "gantt-non-working-background", "#FFC8C8C8" },
             { "gantt-out-of-participation-background", "#FFFFC8F4" },
@@ -82,7 +82,7 @@ namespace MainApplication.Models.Settings
             { "status-bar-background", "#FFECECEC" },
             { "status-bar-text", "#FF1E1E1E" },
             { "status-bar-border", "#FFD0D0D0" },
-            { "status-bar-warning-text", "#FFF9A825" },
+            { "status-bar-warning-text", "#FF805400" },
             { "status-bar-error-text", "#FFE51400" },
             { "status-bar-progress-background", "#FFD0D0D0" },
             { "status-bar-progress-foreground", "#FF007ACC" }

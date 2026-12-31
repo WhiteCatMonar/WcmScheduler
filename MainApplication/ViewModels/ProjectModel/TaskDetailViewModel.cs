@@ -1,3 +1,5 @@
+using SchedulerCore.Models.SaveData;
+using SchedulerCore.Domain;
 using MainApplication.ViewModels.Actions;
 using MainApplication.ViewModels.Core;
 using MainApplication.ViewModels.Service;
@@ -17,6 +19,25 @@ namespace MainApplication.ViewModels.ProjectModel
     /// </summary>
     public class TaskDetailViewModel : ViewModelBase
     {
+        private IReadOnlyList<ProgressEntry>? progressHistory;
+        public IReadOnlyList<ProgressEntry>? ProgressHistory
+        {
+            get => progressHistory;
+            internal set => SetProperty(ref progressHistory, value, [nameof(ProgressNewestFirst)]);
+        }
+        public IEnumerable<ProgressEntry> ProgressNewestFirst =>
+            (ProgressHistory ?? []).OrderByDescending(entry => entry.VerifiedAt);
+
+        private IReadOnlyList<WorkEventEntry>? workHistory;
+        public IReadOnlyList<WorkEventEntry>? WorkHistory
+        {
+            get => workHistory;
+            internal set => SetProperty(ref workHistory, value, [nameof(WorkNewestFirst)]);
+        }
+
+        public IEnumerable<WorkEventEntry> WorkNewestFirst =>
+            (WorkHistory ?? []).OrderByDescending(entry => entry.OccurredAt);
+
         /* ---------------------------------------------------------
          * フィールド
          * --------------------------------------------------------- */
@@ -810,10 +831,10 @@ namespace MainApplication.ViewModels.ProjectModel
         }
 
         public bool CanSetStartDateTime(DateTime? newStart) =>
-            (newStart == null) || (EndDateTime == null) || (newStart <= EndDateTime);
+            TaskStateRules.ValidDates(newStart, EndDateTime);
 
         public bool CanSetEndDateTime(DateTime? newEnd) =>
-            (newEnd == null) || (StartDateTime == null) || (StartDateTime <= newEnd);
+            TaskStateRules.ValidDates(StartDateTime, newEnd);
 
         /* ---------------------------------------------------------
          * 作業見積時間編集
@@ -1083,34 +1104,8 @@ namespace MainApplication.ViewModels.ProjectModel
         /// ガントチャート算定用に中断期間の重複と連続区間を統合する。
         /// </summary>
         /// <returns>正規化済み中断期間一覧。</returns>
-        private IReadOnlyList<SuspensionPeriodRange> GetNormalizedSuspensionPeriods()
-        {
-            var periods = GetCompleteSuspensionPeriods();
-            var normalized = new List<SuspensionPeriodRange>();
-
-            foreach (var period in periods)
-            {
-                if (normalized.Count == 0)
-                {
-                    normalized.Add(period);
-                    continue;
-                }
-
-                var last = normalized[^1];
-                if (period.StartDateTime <= last.EndDateTime)
-                {
-                    normalized[^1] = new SuspensionPeriodRange(
-                        last.StartDateTime,
-                        period.EndDateTime > last.EndDateTime ? period.EndDateTime : last.EndDateTime
-                    );
-                    continue;
-                }
-
-                normalized.Add(period);
-            }
-
-            return normalized;
-        }
+        private IReadOnlyList<SuspensionPeriodRange> GetNormalizedSuspensionPeriods() =>
+            ScheduleCalculator.NormalizePauses(GetCompleteSuspensionPeriods());
 
         /// <summary>
         /// 開始日時と終了日時が設定済みの中断期間を開始日時順に取得する。

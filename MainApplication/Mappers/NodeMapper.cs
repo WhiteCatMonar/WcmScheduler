@@ -1,4 +1,4 @@
-﻿using MainApplication.Models.SaveData;
+using SchedulerCore.Models.SaveData;
 using MainApplication.ViewModels.DependencyEditorModel;
 using MainApplication.ViewModels.ProjectModel;
 using System.Windows;
@@ -27,7 +27,7 @@ namespace MainApplication.Mappers
                 Details = new NodeDetailsDataModel
                 {
                     TaskName = vm.Detail.TaskName,
-                    Person = null,
+                    Person = vm.Detail.Person,
                     AssigneeMemberId = vm.Detail.AssigneeMemberId,
                     CollaboratorMemberIds = [.. vm.Detail.CollaboratorMemberIds],
                     StartDateTime = vm.Detail.StartDateTime,
@@ -42,6 +42,8 @@ namespace MainApplication.Mappers
                             EndDateTime = p.EndDateTime
                         })
                     ],
+                    ProgressHistory = vm.Detail.ProgressHistory?.ToList(),
+                    WorkHistory = vm.Detail.WorkHistory?.ToList(),
                     Comment = vm.Detail.Comment
                 },
 
@@ -69,7 +71,7 @@ namespace MainApplication.Mappers
                 Position = new Point(data.Position.X, data.Position.Y)
             };
             loadedNode.Detail.TaskName = data.Details.TaskName;
-            loadedNode.Detail.Person = null;
+            loadedNode.Detail.Person = data.Details.Person;
             loadedNode.Detail.AssigneeMemberId = data.Details.AssigneeMemberId;
             loadedNode.Detail.CollaboratorMemberIds = data.Details.CollaboratorMemberIds;
             if (editor.TeamMembers != null)
@@ -79,6 +81,8 @@ namespace MainApplication.Mappers
             loadedNode.Detail.StartDateTime = data.Details.StartDateTime;
             loadedNode.Detail.EndDateTime = data.Details.EndDateTime;
             loadedNode.Detail.WorkEstimateMinutes = data.Details.WorkEstimateMinutes;
+            loadedNode.Detail.ProgressHistory = data.Details.ProgressHistory?.ToArray();
+            loadedNode.Detail.WorkHistory = data.Details.WorkHistory?.ToArray();
             loadedNode.Detail.Comment = data.Details.Comment;
             foreach (var period in data.Details.SuspensionPeriods)
             {
@@ -107,12 +111,6 @@ namespace MainApplication.Mappers
                         break;
                 }
 
-                if (!editor.NodePorts.TryGetValue(loadedNode, out var list))
-                {
-                    list = [];
-                    editor.NodePorts[loadedNode] = list;
-                }
-                list.Add(vmPort);
             }
             return loadedNode;
         }

@@ -4,6 +4,7 @@ using System.Windows;
 using System.Windows.Threading;
 using MainApplication.ViewModels.GanttChartModel;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using MainApplication.Helpers;
 using MainApplication.ViewModels.ProjectModel;
 
@@ -25,23 +26,46 @@ namespace MainApplication.Views.ProjectEditor.GanttChart
             InitializeComponent();
             Loaded += GanttChartView_Loaded;
             DataContextChanged += GanttChartView_DataContextChanged;
+            // Direct scrollbar, keyboard and pointer actions take precedence
+            // over a queued restoration.
+            PreviewMouseDown += (_, _) => (DataContext as GanttChartViewModel)?.CancelViewportRestore();
+            PreviewKeyDown += (_, _) => (DataContext as GanttChartViewModel)?.CancelViewportRestore();
+        }
+
+        // A scrollbar's thumb/track need not take keyboard focus by default.
+        // Focus the bar when clicked, without consuming mouse scrolling or dragging.
+        private void ChartScrollBar_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+        {
+            if (sender is ScrollBar bar)
+                bar.Focus();
         }
 
         /// <summary>
-        /// 表示完了時に現在日付へスクロールする
+        /// 表示完了時にタスクへの移動、位置の復元、現在日付への移動を順に判定する
         /// </summary>
         /// <param name="sender">イベント送信元</param>
         /// <param name="e">イベント引数</param>
         private void GanttChartView_Loaded(object sender, RoutedEventArgs e)
         {
             _projectViewModel = VisualTreeUtils.FindParentViewModel<ProjectViewModel>(this);
-            if (DataContext is GanttChartViewModel viewModel && viewModel.HasPendingTaskScroll)
+            if (DataContext is not GanttChartViewModel viewModel) return;
+            var resumed = viewModel.ResumeViewport();
+            if (viewModel.HasPendingTaskScroll)
             {
+                viewModel.CancelViewportRestore();
                 ScrollToRequestedTask();
-                return;
             }
-
-            ScrollToToday();
+            else if (resumed)
+            {
+                // Wait for the queued background refresh and size changes.
+                Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    if (ReferenceEquals(DataContext, viewModel))
+                        viewModel.CompleteViewportRestore();
+                }), DispatcherPriority.ContextIdle);
+            }
+            else
+                ScrollToToday();
         }
 
         /// <summary>

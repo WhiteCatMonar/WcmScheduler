@@ -141,6 +141,74 @@
                 </TextBlock>
             </StackPanel>
         </DockPanel>
+        <Button Content="進捗を記録(_P)" Padding="10,5" Margin="0,3,0,6" HorizontalAlignment="Left"
+                AutomationProperties.AutomationId="RecordTaskProgress"
+                Command="{Binding DataContext.RecordTaskProgressCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                CommandParameter="{Binding}"/>
+        <Expander Header="検証済み進捗・次の作業" Foreground="{DynamicResource WindowTextBrush}"
+                  IsExpanded="True" Margin="0,3,0,8">
+            <ItemsControl ItemsSource="{Binding Detail.ProgressNewestFirst}">
+                <ItemsControl.Style>
+                    <Style TargetType="ItemsControl">
+                        <Style.Triggers>
+                            <Trigger Property="HasItems" Value="False">
+                                <Setter Property="Template">
+                                    <Setter.Value>
+                                        <ControlTemplate TargetType="ItemsControl">
+                                            <TextBlock Text="検証記録はまだありません。" TextWrapping="Wrap" Opacity="0.75"/>
+                                        </ControlTemplate>
+                                    </Setter.Value>
+                                </Setter>
+                            </Trigger>
+                        </Style.Triggers>
+                    </Style>
+                </ItemsControl.Style>
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                        <StackPanel Margin="6,4,0,6">
+                            <TextBlock FontWeight="Bold"><Run Text="{Binding Percent, Mode=OneWay}"/>%　<Run Text="{Binding VerifiedAt, Mode=OneWay, StringFormat=yyyy/MM/dd HH:mm zzz}"/></TextBlock>
+                            <TextBlock Text="{Binding Source, StringFormat='記録元　{0}', TargetNullValue=記録元　不明}"/>
+                            <TextBlock Text="{Binding Evidence, StringFormat='根拠　{0}'}" TextWrapping="Wrap"/>
+                            <TextBlock Text="{Binding Remaining, StringFormat='残件　{0}'}" TextWrapping="Wrap"/>
+                        </StackPanel>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </Expander>
+        <Expander Header="作業イベント（検証率とは別）" Foreground="{DynamicResource WindowTextBrush}"
+                  IsExpanded="False" Margin="0,3,0,8" AutomationProperties.AutomationId="TaskWorkHistory">
+            <ItemsControl ItemsSource="{Binding Detail.WorkNewestFirst}">
+                <ItemsControl.Style>
+                    <Style TargetType="ItemsControl">
+                        <Style.Triggers>
+                            <Trigger Property="HasItems" Value="False">
+                                <Setter Property="Template">
+                                    <Setter.Value>
+                                        <ControlTemplate TargetType="ItemsControl">
+                                            <TextBlock Text="作業イベントの記録はまだありません。" TextWrapping="Wrap" Opacity="0.75"/>
+                                        </ControlTemplate>
+                                    </Setter.Value>
+                                </Setter>
+                            </Trigger>
+                        </Style.Triggers>
+                    </Style>
+                </ItemsControl.Style>
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                        <StackPanel Margin="6,4,0,6">
+                            <TextBlock FontWeight="Bold" TextWrapping="Wrap">
+                                <Run Text="{Binding State, Mode=OneWay}"/>　<Run Text="{Binding OccurredAt, Mode=OneWay, StringFormat=yyyy/MM/dd HH:mm zzz}"/>
+                            </TextBlock>
+                            <TextBlock Text="{Binding Actor, StringFormat='作業者（申告）　{0}'}" TextWrapping="Wrap"/>
+                            <TextBlock Text="{Binding Source, StringFormat='記録経路　{0}'}" TextWrapping="Wrap"/>
+                            <TextBlock Text="{Binding Evidence, StringFormat='根拠　{0}'}" TextWrapping="Wrap"/>
+                            <TextBlock Text="{Binding Remaining, StringFormat='残件　{0}'}" TextWrapping="Wrap"/>
+                            <TextBlock Text="{Binding Reference, StringFormat='参照　{0}', TargetNullValue=参照　なし}" TextWrapping="Wrap"/>
+                        </StackPanel>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </Expander>
         <DockPanel LastChildFill="True">
             <TextBlock DockPanel.Dock="Left"
                        Text="{Binding Detail, Converter={StaticResource DisplayNameConverter}, ConverterParameter=Comment}"

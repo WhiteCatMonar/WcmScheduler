@@ -35,6 +35,8 @@ namespace MainApplication.ViewModels.GanttChartModel
         private double _horizontalOffset;
         private double _verticalOffset;
         private bool _isViewportInitialized;
+        private bool _keepQueuedViewport;
+        private (double Horizontal, double Vertical)? _pendingViewportRestore;
         private int _scrollToTodayRequestCount;
         private bool _isRefreshing;
         private bool _isRefreshQueued;
@@ -73,6 +75,7 @@ namespace MainApplication.ViewModels.GanttChartModel
             }
 
             RefreshCommand = new RelayCommand(RequestRefresh);
+            ScrollToTodayCommand = new RelayCommand(ScrollToToday);
             SelectTaskCommand = new RelayCommand<GanttTaskItemViewModel>(SelectTask, task => task != null);
             DisplaySettings = new GanttChartDisplaySettingsViewModel(RequestRefresh);
             DisplaySettings.RefreshMemberOptions(_dependencyEditor.TeamMembers);
@@ -109,6 +112,9 @@ namespace MainApplication.ViewModels.GanttChartModel
         /// 表示更新コマンド
         /// </summary>
         public ICommand RefreshCommand { get; }
+
+        /// <summary>現在日付へ移動するコマンド</summary>
+        public ICommand ScrollToTodayCommand { get; }
 
         /// <summary>
         /// ガントチャート上のタスク選択コマンド
@@ -337,6 +343,52 @@ namespace MainApplication.ViewModels.GanttChartModel
         /// </summary>
         public bool HasNoTasks => Tasks.Count == 0;
 
+        internal bool KeepViewport { get; set; }
+
+        internal void RestoreViewport(GanttChartViewModel previous)
+        {
+            if (!previous._isViewportInitialized && previous.DayWidth == DefaultDayWidth &&
+                previous.HorizontalOffset == 0 && previous.VerticalOffset == 0) return;
+
+            KeepViewport = true;
+            _isViewportInitialized = true;
+            ViewportChartWidth = previous.ViewportChartWidth;
+            ViewportChartHeight = previous.ViewportChartHeight;
+            DayWidth = previous.DayWidth;
+            Refresh(false);
+            // Preserve the leftmost date if the new schedule starts on another day.
+            var shift = previous.TimelineStartDate.DayNumber - TimelineStartDate.DayNumber;
+            var horizontal = previous.HorizontalOffset + shift * DayWidth;
+            var vertical = previous.VerticalOffset;
+            HorizontalOffset = horizontal;
+            VerticalOffset = vertical;
+            // A replacement view may briefly report a larger viewport during
+            // layout. Its clamped offsets must not erase the restore target.
+            _pendingViewportRestore = (horizontal, vertical);
+        }
+
+        // Loading a restored chart must not jump to today, including when the
+        // editor tab has already queued its first background refresh.
+        internal bool ResumeViewport()
+        {
+            // Nested tab templates can load more than once before layout
+            // settles. Do not turn a second Loaded into a jump to today.
+            if (!KeepViewport && _pendingViewportRestore == null) return false;
+            KeepViewport = false;
+            _keepQueuedViewport |= _isRefreshQueued;
+            return true;
+        }
+
+        internal void CompleteViewportRestore()
+        {
+            if (_pendingViewportRestore is not { } target) return;
+            _pendingViewportRestore = null;
+            HorizontalOffset = target.Horizontal;
+            VerticalOffset = target.Vertical;
+        }
+
+        internal void CancelViewportRestore() => _pendingViewportRestore = null;
+
         /// <summary>
         /// ガントチャート表示を更新する
         /// </summary>
@@ -363,19 +415,16 @@ namespace MainApplication.ViewModels.GanttChartModel
                 DisplaySettings.RefreshMemberOptions(_dependencyEditor.TeamMembers);
                 DisplaySettings.RefreshStatusOptions();
 
-                var startDate = GetTimelineStartDate();
-                TimelineStartDate = startDate;
-
-                var tasks = _service.CreateProjectTasks(
+                var (startDate, tasks) = _service.CreateProjectTasks(
                     _dependencyEditor,
                     _projectIdProvider(),
                     MemberAvailabilityProvider,
-                    startDate,
                     DayWidth,
                     RowHeight,
                     _specialHolidays,
                     DisplaySettings
                 );
+                TimelineStartDate = startDate;
                 var endDate = GetTimelineEndDate(tasks, startDate);
                 _timelineEndDate = endDate;
                 RebuildTimeline(startDate, endDate);
@@ -466,6 +515,7 @@ namespace MainApplication.ViewModels.GanttChartModel
         /// <param name="verticalDelta">縦方向移動量</param>
         public void ScrollBy(double horizontalDelta, double verticalDelta)
         {
+            CancelViewportRestore();
             HorizontalOffset += horizontalDelta;
             VerticalOffset += verticalDelta;
         }
@@ -477,6 +527,7 @@ namespace MainApplication.ViewModels.GanttChartModel
         /// <param name="anchorX">拡縮基準の表示領域内X座標</param>
         public void ZoomHorizontal(double factor, double anchorX)
         {
+            CancelViewportRestore();
             var oldDayWidth = DayWidth;
             var newDayWidth = Clamp(oldDayWidth * factor, 24.0, 240.0);
             if (Math.Abs(oldDayWidth - newDayWidth) < 0.1)
@@ -510,6 +561,7 @@ namespace MainApplication.ViewModels.GanttChartModel
         /// <param name="node">表示対象ノード</param>
         public void ScrollToTask(TaskNodeViewModel node)
         {
+            CancelViewportRestore();
             var task = Tasks.FirstOrDefault(task => ReferenceEquals(task.Node, node));
             if (task == null)
             {
@@ -603,7 +655,9 @@ namespace MainApplication.ViewModels.GanttChartModel
         private void RefreshQueued()
         {
             _isRefreshQueued = false;
-            Refresh();
+            var keep = KeepViewport || _keepQueuedViewport;
+            _keepQueuedViewport = false;
+            Refresh(!keep);
         }
 
         /// <summary>
@@ -729,6 +783,7 @@ namespace MainApplication.ViewModels.GanttChartModel
         /// </summary>
         public void ScrollToToday()
         {
+            CancelViewportRestore();
             HorizontalOffset = TodayHorizontalOffset;
         }
 
@@ -765,26 +820,6 @@ namespace MainApplication.ViewModels.GanttChartModel
         }
 
         /// <summary>
-        /// 表示開始日を取得する
-        /// </summary>
-        /// <returns>表示開始日</returns>
-        private DateOnly GetTimelineStartDate()
-        {
-            var dates = _dependencyEditor.Nodes.Nodes
-                .SelectMany(node => new[]
-                {
-                    node.Detail.StartDateTime,
-                    node.Detail.EndDateTime
-                })
-                .Where(value => value != null)
-                .Select(value => DateOnly.FromDateTime(value!.Value.Date))
-                .ToList();
-
-            dates.Add(DateOnly.FromDateTime(DateTime.Today));
-            return dates.Min().AddDays(-1);
-        }
-
-        /// <summary>
         /// 表示終了日を取得する
         /// </summary>
         /// <param name="tasks">表示タスク一覧</param>
@@ -794,11 +829,11 @@ namespace MainApplication.ViewModels.GanttChartModel
         {
             var endDate = tasks
                 .Select(task => DateOnly.FromDateTime(task.EndDateTime.Date))
-                .DefaultIfEmpty(startDate.AddDays(DefaultVisibleDays - 1))
+                .Append(DateOnly.FromDateTime(DateTime.Today))
                 .Max();
 
             var minimumEnd = startDate.AddDays(DefaultVisibleDays - 1);
-            return endDate > minimumEnd ? endDate.AddDays(1) : minimumEnd;
+            return endDate == DateOnly.MaxValue ? endDate : endDate > minimumEnd ? endDate.AddDays(1) : minimumEnd;
         }
 
         /// <summary>
